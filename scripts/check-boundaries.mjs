@@ -18,7 +18,8 @@ function walk(directory) {
   });
 }
 
-const topLevelApps = new Set(['backend', 'mobile']);
+const clientExports = JSON.parse(readFileSync(resolve(root, 'packages/client-core/package.json'), 'utf8')).exports;
+const topLevelApps = new Set(['backend', 'mobile', 'web']);
 
 function workspaceUnit(location) {
   if (location[0] === 'backend' && location[1] === 'admin') return { kind: 'app', name: 'admin', length: 2 };
@@ -36,10 +37,11 @@ function importedPath(filename, target) {
   const local = /^@levelmaxing\/(.+)/.exec(target);
   if (!local) return null;
   const [name, ...subpath] = local[1].split('/');
+  if (name === 'web') return resolve(root, 'web', ...subpath);
   if (name === 'api') return resolve(root, 'backend', ...subpath);
   if (name === 'mobile') return resolve(root, 'mobile', ...subpath);
   if (name === 'admin') return resolve(root, 'backend', 'admin', ...subpath);
-  if (name === 'contracts' || name === 'design-tokens') return resolve(root, 'packages', name, ...subpath);
+  if (name === 'contracts' || name === 'design-tokens' || name === 'client-core') return resolve(root, 'packages', name, ...subpath);
   return null;
 }
 
@@ -54,7 +56,6 @@ function validate(filename, target, position, source) {
   const sameWorkspacePackage = fromUnit?.kind === toUnit?.kind && fromUnit?.name === toUnit?.name;
   const edgeEntry = from[0] === 'backend' && from[1] === 'supabase';
   const platformModule = fromUnit?.kind === 'app' &&
-    (fromUnit.name === 'backend' || fromUnit.name === 'mobile') &&
     from[fromUnit.length] === 'src' && from[fromUnit.length + 1] === 'platform';
   const feature = featureOf(from);
   const otherFeature = featureOf(to);
@@ -65,7 +66,9 @@ function validate(filename, target, position, source) {
   else if (fromUnit?.kind === 'app' && toUnit?.kind === 'app' && !sameWorkspacePackage) violation = 'apps must communicate through contracts';
   else if (sameWorkspacePackage && platformModule && otherFeature) violation = 'generic platform code cannot depend on feature modules';
   else if (sameWorkspacePackage && feature && otherFeature && feature.name !== otherFeature.name && privateFeature) violation = 'use the other feature’s public entrypoint';
-  else if (toUnit?.kind === 'package' && to.length > toUnit.length && !sameWorkspacePackage) violation = 'use the other package’s published name';
+  else if (toUnit?.kind === 'package' && to.length > toUnit.length && !sameWorkspacePackage &&
+    !(toUnit.name === 'client-core' && target.startsWith('@levelmaxing/client-core/') &&
+      Object.hasOwn(clientExports, '.' + target.slice('@levelmaxing/client-core'.length)))) violation = 'use the other package’s published name';
   else if (edgeEntry && to[0] === 'backend' && to[1] !== 'supabase' && to.slice(1).join('/') !== 'src/cloud.ts') violation = 'edge deployment must enter through the cloud composition root';
   if (violation) {
     const { line } = source.getLineAndCharacterOfPosition(position);
@@ -73,7 +76,7 @@ function validate(filename, target, position, source) {
   }
 }
 
-for (const dir of ['backend', 'mobile', 'packages']) {
+for (const dir of ['backend', 'mobile', 'web', 'packages']) {
   for (const filename of walk(resolve(root, dir))) {
     const source = ts.createSourceFile(filename, readFileSync(filename, 'utf8'), ts.ScriptTarget.Latest, true);
     function visit(node) {

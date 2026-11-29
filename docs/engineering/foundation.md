@@ -10,6 +10,7 @@ The repository implements the first slice of the full release. The app-facing be
 flowchart LR
   Phone["React Native client · Today / Progress / Settings"] --> NativeStore["Account-scoped SQLCipher"]
   Phone --> API["/v1 HTTP contract"]
+  Web["Participant web + encrypted IndexedDB"] --> API
   Admin["React admin · access / service health"] --> API
   Watch["SwiftUI + WatchConnectivity receiver"] -. "Phone sender is a later slice" .-> Phone
   API --> Progress["Progress command validation"]
@@ -24,6 +25,7 @@ flowchart LR
 
 - **Backend.** Feature code under `backend/src/features` owns validation, state or authorization for its business boundary. `app.ts` composes HTTP routes through narrow typed dependencies. Local and cloud roots inject identity, persistence and the cursor codec. Node and Edge read hosted settings through one configuration reader with runtime-specific key precedence. The Node HTTP shim translates requests into the Fetch API. Supabase Edge calls the same cloud composition root.
 - **Mobile.** A typed route table hosts feature UI and providers. Session owns the authenticated account and secured auth state. Progress owns the durable confirmed view, queued intents, device enrollment and retry. The account route composes Firebase sign-in, the encrypted store, the ID generator and authenticated transport. Android Keystore, SQLCipher and generic HTTP sit at platform boundaries.
+- **Participant web.** The browser uses the same workspace, weight, archive and library clients as mobile through `@levelmaxing/client-core`. The web composition root binds a Firebase participant through the same-origin API before opening encrypted IndexedDB. Each account has one browser writer lease. The web shell owns route and account lifetime. Feature screens own drafts, and the workspace and progress controllers own saved records and retries. [Web setup and hosting](../../web/README.md)
 - **Admin.** Access and service health are independent features. The Vite proxy gives localhost the same request path used behind a production same-origin proxy. A backend role and level-two authentication bind access. The operator surface never reads user health values.
 - **Watch.** SwiftUI consumes watch-side companion state. Monotonic binding/session rules and deadline logic live in a separately testable package. Phone-side dispatch, rebinding across phones and hardware validation are full-release slices.
 - **Shared.** TypeScript apps share wire types, runtime parsers, ordered receipt correlation and product palette roles. Swift uses explicit compact platform payloads. The import harness detects cross-app dependencies, private feature imports, generic platform imports of feature modules, and direct use of shared package sources.

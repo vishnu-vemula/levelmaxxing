@@ -57,6 +57,9 @@ importers:
       '@babel/runtime':
         specifier: 7.29.15
         version: 7.29.15
+      '@levelmaxing/client-core':
+        specifier: workspace:*
+        version: link:../packages/client-core
       '@levelmaxing/contracts':
         specifier: workspace:*
         version: link:../packages/contracts
@@ -95,9 +98,49 @@ importers:
         specifier: 0.87.3
         version: 0.87.3
 
+  packages/client-core:
+    dependencies:
+      '@levelmaxing/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+
   packages/contracts: {}
 
   packages/design-tokens: {}
+
+  web:
+    dependencies:
+      '@levelmaxing/client-core':
+        specifier: workspace:*
+        version: link:../packages/client-core
+      '@levelmaxing/contracts':
+        specifier: workspace:*
+        version: link:../packages/contracts
+      '@levelmaxing/design-tokens':
+        specifier: workspace:*
+        version: link:../packages/design-tokens
+      firebase:
+        specifier: 13.4.0
+        version: 13.4.0(@types/react@19.2.3)(react@19.2.3)
+      react:
+        specifier: 19.2.3
+        version: 19.2.3
+      react-dom:
+        specifier: 19.2.3
+        version: 19.2.3(react@19.2.3)
+    devDependencies:
+      '@types/react':
+        specifier: 19.2.3
+        version: 19.2.3
+      '@types/react-dom':
+        specifier: 19.2.3
+        version: 19.2.3(@types/react@19.2.3)
+      '@vitejs/plugin-react':
+        specifier: 6.3.0
+        version: 6.3.0(babel-plugin-react-compiler@1.0.0)(vite@8.3.8(@types/node@24.10.1)(terser@5.51.4)(yaml@2.9.1))
+      vite:
+        specifier: 8.3.8
+        version: 8.3.8(@types/node@24.10.1)(terser@5.51.4)(yaml@2.9.1)
 
 packages:
 

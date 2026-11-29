@@ -1,3 +1,4 @@
+import { activitySummary, trainingSummary } from '@levelmaxing/client-core/progress/summary';
 import type { Activity, Workout } from '@levelmaxing/contracts';
 import { useRouter } from '../../shared/navigation.tsx';
 import { useMemo, useRef, useState } from 'react';
@@ -147,31 +148,7 @@ function TrainingStats({ history, unit, onHistory }: { history: Workout[]; unit:
   const dates = recentDays(28);
   const firstDay = dates[0]!.date;
   const lastDay = dates[dates.length - 1]!.date;
-  const summary = useMemo(() => {
-    const byDay = new Map<string, number>();
-    const strongest = new Map<string, { name: string; grams: number; reps: number }>();
-    let sessions = 0;
-    let sets = 0;
-    for (const workout of history) {
-      if (!workout.finishedAt) continue;
-      const day = todayLocal(new Date(workout.finishedAt));
-      if (day < firstDay || day > lastDay) continue;
-      sessions += 1;
-      byDay.set(day, (byDay.get(day) ?? 0) + 1);
-      for (const move of workout.exercises) {
-        const movement = move.name.trim().toLowerCase();
-        for (const set of move.logged) {
-          sets += 1;
-          if (set.grams === 0) continue;
-          const previous = strongest.get(movement);
-          if (!previous || previous.grams < set.grams || (previous.grams === set.grams && previous.reps < set.reps)) {
-            strongest.set(movement, { name: move.name, grams: set.grams, reps: set.reps });
-          }
-        }
-      }
-    }
-    return { byDay, sessions, sets, top: [...strongest.values()].sort((a, b) => b.grams - a.grams).slice(0, 5) };
-  }, [history, firstDay, lastDay]);
+  const summary = useMemo(() => trainingSummary(history, firstDay, lastDay), [history, firstDay, lastDay]);
 
   return <>
     <Card tone="success">
@@ -196,12 +173,7 @@ function TrainingStats({ history, unit, onHistory }: { history: Workout[]; unit:
 function ActivityStats({ activities, onOpen }: { activities: Activity[]; onOpen: () => void }) {
   const colors = useTheme();
   const dates = recentDays(7);
-  const byDate = new Map(dates.map(day => [day.date, 0]));
-  for (const activity of activities) {
-    const previous = byDate.get(activity.date);
-    if (previous !== undefined) byDate.set(activity.date, previous + activity.minutes);
-  }
-  const minutes = [...byDate.values()].reduce((sum, value) => sum + value, 0);
+  const { byDate, minutes } = activitySummary(activities, dates.map(day => day.date));
   const recent = activities.slice().sort((first, second) => second.date.localeCompare(first.date)).slice(0, 5);
 
   return <>

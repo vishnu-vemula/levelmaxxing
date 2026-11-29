@@ -1,0 +1,34 @@
+{
+  "name": "@levelmaxing/client-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./workspace/model": "./src/workspace/model.ts",
+    "./workspace/merge": "./src/workspace/merge.ts",
+    "./workspace/api": "./src/workspace/api.ts",
+    "./progress/sync": "./src/progress/sync.ts",
+    "./progress/api": "./src/progress/api.ts",
+    "./progress/presentation": "./src/progress/presentation.ts",
+    "./profile/onboarding": "./src/profile/onboarding.ts",
+    "./training/model": "./src/training/model.ts",
+    "./nutrition/model": "./src/nutrition/model.ts",
+    "./journal/model": "./src/journal/model.ts",
+    "./journal/guides": "./src/journal/guides.ts",
+    "./today/calendar": "./src/today/calendar.ts",
+    "./history/api": "./src/history/api.ts",
+    "./history/pending": "./src/history/pending.ts",
+    "./account-export/api": "./src/account-export/api.ts",
+    "./local-date": "./src/local-date.ts",
+    "./http": "./src/http.ts",
+    "./progress/summary": "./src/progress/summary.ts",
+    "./history/selection": "./src/history/selection.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@levelmaxing/contracts": "workspace:*"
+  }
+}

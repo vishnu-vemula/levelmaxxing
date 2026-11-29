@@ -2,6 +2,7 @@ packages:
   - backend
   - backend/admin
   - mobile
+  - web
   - packages/*
 
 # Keep generated Android C++ dependencies within the Windows Ninja path limit.

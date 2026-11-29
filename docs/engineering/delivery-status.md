@@ -21,6 +21,16 @@ This ledger tracks the native app against the [full release register](../product
 | F15 · Paid access and data control | Server-checked roles, encrypted local storage, and fresh-auth export of current workspace records, confirmed weights and paginated archive records. | Billing, restoration, webhooks, processor/export scope, erasure, backup and recovery rehearsals. |
 | F16 · Operations | Existing React operator console with service health, staff verification and Firebase TOTP flow. | Production MFA, web proxy, operator data access, publishing and audit. |
 
+## Participant web · 29 November 2026
+
+The participant web app implements the browser flows supported by the current workspace, weight, archive, library and export API. It uses the same persisted contract as the phone. The operator console and standalone prototype have separate entry points.
+
+| Scope | Observed evidence | Release work still open |
+|---|---|---|
+| F01, F13 and participant access | Workspace TypeScript and dependency boundaries passed. Synthetic API checks denied invalid and operator credentials, verified token renewal and withdrew access on definitive denial. An independent review identified and verified browser auth, storage and archive fixes. | Verified HTTPS ingress, Firebase Email/Password sign-in, account creation, claim provisioning and reset on approved staging. Browser storage and accessibility acceptance on real browsers. |
+| F02–F09, F11–F12 and F15 | Production web bundle and Android/iOS JavaScript bundles built. Five web-to-API fixture checks passed through the real Fetch handler, including lost-response replay, second-account isolation, progress recovery, archive, restore and export. Seventy-three mobile, shared-contract and operator model tests passed. | Browser click-through was blocked by loopback TCP access. Live Supabase behavior, mixed browser/mobile sync, privacy and hosted export remain open. |
+| Browser runner | The local API and Vite started. The same-origin liveness probe returned Windows `EACCES` to loopback, and the browser navigation timed out. The broader API and journey run passed 32 of 55 cases; 23 depended on the denied loopback connections. Workspace checks ran with locally cached tools when the pinned pnpm bootstrap could not resolve the registry. | Run `pnpm test:web:browser` with a working loopback connection and the documented Chromium setup. |
+
 ## Current integration boundary
 
 The app keeps profile, training, nutrition and journal data in four versioned sections. The encrypted local store keeps the current view and immutable in-flight save across restarts. The Node listener isolates test accounts through the same route layer used by Edge. The Postgres draft derives account identity from the verified Firebase JWT and compares the expected version and records a retry receipt in the same transaction. Weight retains its separately versioned, append-only sync contract. Workspace polling batches up to four reads and downloads only changed representations. Checked saves fence same-version restores under the write lock and carry the exact acknowledged representation for subsequent writes. Independent food and journal edits can be combined after a conflict.

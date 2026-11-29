@@ -11,6 +11,9 @@
   "scripts": {
     "dev:setup": "node scripts/create-local-access.mjs",
     "dev:api": "node --env-file=.local/access.env backend/src/node.ts",
+    "dev:web": "pnpm --filter @levelmaxing/web dev",
+    "build:web": "pnpm --filter @levelmaxing/web build",
+    "test:web:browser": "node scripts/web-browser-check.mjs",
     "dev:admin": "pnpm --filter @levelmaxing/admin dev",
     "dev:mobile": "pnpm --filter @levelmaxing/mobile dev",
     "check": "pnpm check:boundaries && pnpm typecheck && pnpm test",
