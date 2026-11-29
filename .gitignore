@@ -4,6 +4,16 @@ node_modules/
 dist/
 .expo/
 /mobile/ios/
+/mobile/flutter/.dart_tool/
+/mobile/flutter/build/
+/mobile/flutter/.flutter-plugins-dependencies
+/mobile/flutter/android/.gradle/
+/mobile/flutter/android/local.properties
+/mobile/kotlin/.gradle/
+/mobile/kotlin/.kotlin/
+/mobile/kotlin/app/build/
+/mobile/kotlin/build/
+/mobile/kotlin/local.properties
 coverage/
 .build/
 DerivedData/

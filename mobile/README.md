@@ -2,6 +2,8 @@
 
 The Android app uses bare React Native 0.86 and the Android project in `mobile/android`. The debug APK embeds the app's JavaScript and assets. The screens, Firebase identity, API contract and account-scoped offline model share the existing feature implementation. The iOS application target and its native storage adapter are pending.
 
+The [Kotlin Android client](kotlin/README.md) and [Flutter Android client](flutter/README.md) are separate projects for comparing the ports against the React Native app and the synthetic API.
+
 ## Run on a USB-connected Android phone
 
 Use Node 24, the pinned pnpm version, and Android SDK platform-tools. The React Native Gradle plugin uses a Java 17 toolchain, which Gradle can provision. Set up Android SDK Platform 36, Build Tools 36.0.0 and NDK 27.1.12297006. Unlock the phone, enable USB debugging, and accept the authorization prompt. In regular Windows PowerShell from the repository root, run:

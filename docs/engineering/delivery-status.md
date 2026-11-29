@@ -146,3 +146,16 @@ The first Android pass uses locally generated development credentials and synthe
 
 - The first installation opened the Connect Levelmaxing screen because React Native's embedded bundle set `__DEV__` to false, disabling synthetic sign-in. Updated the embedded debug bundle configuration and verified the replacement APK's signature and alignment after packaging the corrected Hermes bytecode.
 - Android Studio installed the replacement APK on the USB-connected Realme RMX3771 (Android 15). The physical phone opened the Welcome back screen with the Development account sign-in form. The managed shell still could not connect to ADB or Windows loopback, and a physical sign-in attempt returned a generic error. Run the USB script with `-SkipBuild` in regular Windows PowerShell to start the synthetic API and forward port 4321 before verifying authenticated screens.
+
+### Kotlin and Flutter Android ports — 28 November 2026
+
+The two Android projects install side by side with the reference client. Kotlin uses Android views. Flutter uses Dart widgets and the same Android account, workspace, weight and archive services through a method channel. The debug clients use the synthetic API and retain account-scoped edits in Keystore-encrypted files.
+
+| Check | Observed evidence | Open work |
+| --- | --- | --- |
+| Kotlin debug APK | `:app:assembleDebug` passed with Gradle 9.4.1, API 36 and Java 17. Android build tools verified v2 signature, ZIP alignment, package `org.levelmaxing.kotlin` and launcher activity. | ADB could not start its local daemon and Android Studio did not open before its approval timed out. Physical launch, native Keystore persistence, two-device sync, accessibility and screenshot comparison remain open. |
+| Protocol journey | The Kotlin test exercised the existing backend handler with fixture identities. Verified first binding, invalid token denial, onboarding restart, invalid record rejection, training and food saves, library content, archive and restore, export, competing edits, exact replay after lost workspace, weight and archive receipts, and account isolation. | The test uses serialized in-memory records and transports requests over process pipes. HTTP on-device, encrypted reconstruction on the phone and independent auth/storage review remain open. |
+| Flutter Android | Source, Android host and widget tests are present. This Windows session had neither Flutter nor Dart on the path. The SDK download host did not resolve. | Flutter analysis, tests, APK build and device acceptance remain open. An iOS host and platform services remain open. |
+| Existing client | Dependency boundary checks and workspace TypeScript checks passed. All 61 React Native mobile tests passed. | The broader backend harness reached socket tests and failed on denied loopback TCP in the managed shell. |
+
+Both ports are development candidates. Hosted Firebase flows, upgrades from existing app storage, pixel parity and detailed interaction parity remain open. The Kotlin debug package uses no production configuration or signing. The full release plan and its hosted, native and provider gates still apply.
