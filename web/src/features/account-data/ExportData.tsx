@@ -78,7 +78,10 @@ export function ExportData({ account }: { account: Account }) {
       {(!download || download.next) && <SubmitForm label={download ? 'Load next page' : 'Prepare export'} success="" disabled={Boolean(download && !retrieved)}
         key={(download?.index ?? 0) + ':' + mustConfirm} onSave={data => page(download?.next ?? { kind: 'account', cursor: null },
           (download?.index ?? 0) + 1, String(data.get('password') ?? ''))}>
-        {mustConfirm && account.confirm && <label>Confirm your password<input type="password" name="password" autoComplete="current-password" required /></label>}
+        {mustConfirm && account.confirm && <>
+          {download && <Notice>Confirm your password again to continue this export.</Notice>}
+          <label>Confirm your password<input type="password" name="password" autoComplete="current-password" autoFocus={Boolean(download)} required /></label>
+        </>}
       </SubmitForm>}
       {download && <Button secondary onClick={close}>Close export</Button>}
     </Panel>

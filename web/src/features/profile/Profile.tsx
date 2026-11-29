@@ -1,6 +1,6 @@
 import { emptyProfile, onboardingError, onboardingStep, profileAfterStep, profileFields, type ResolutionChoice } from '@levelmaxing/client-core';
 import { workspaceSections, type ProfileData, type WorkspaceSection } from '@levelmaxing/contracts';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { link } from '../../app/navigation.ts';
 import { applyTheme, readTheme } from '../../shared/theme.ts';
 import { Button, list, Notice, Page, Panel, SubmitForm, text } from '../../shared/ui.tsx';
@@ -86,13 +86,27 @@ function SyncRow({ section }: { section: WorkspaceSection }) {
   const row = useWorkspace(section);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [choice, setChoice] = useState<'local' | 'remote'>();
+  const confirmation = useRef<HTMLDivElement>(null);
+  const choices = useRef<HTMLDivElement>(null);
+  const restoreFocus = useRef<'local' | 'remote'>(undefined);
+  useEffect(() => {
+    if (choice) confirmation.current?.focus();
+    else if (restoreFocus.current) {
+      choices.current?.querySelector<HTMLButtonElement>('[data-sync-choice="' + restoreFocus.current + '"]')?.focus();
+      restoreFocus.current = undefined;
+    }
+  }, [choice]);
   const status = { saved: 'Synced', syncing: 'Syncing', offline: 'Waiting for connection', conflict: 'Conflict',
     unavailable: 'Browser storage unavailable', loading: 'Opening storage' }[row.status];
   async function resolve(choice: ResolutionChoice) {
     if (busy) return;
     setBusy(true);
     setError('');
-    try { await row.resolve(choice); }
+    try {
+      await row.resolve(choice);
+      setChoice(undefined);
+    }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not resolve this section.'); }
     finally { setBusy(false); }
   }
@@ -100,11 +114,18 @@ function SyncRow({ section }: { section: WorkspaceSection }) {
     <div className="spread"><strong>{labels[section]}</strong><span className="muted">{status}{row.pending ? ' · changes queued' : ''}</span></div>
     {row.status === 'conflict' && <>
       <p>Your changes overlap with a version from another device. Choose the version to keep.</p>
-      <div className="actions">
+      {choice ? <div className="stack" role="group" tabIndex={-1} ref={confirmation} aria-label={labels[section] + ' sync confirmation'}>
+        <p>{choice === 'local' ? 'The next sync will replace the server version of this section.' :
+          'The server version will replace the changes saved on this browser for this section.'}</p>
+        <div className="actions">
+          <Button disabled={busy} onClick={() => void resolve(choice)}>{choice === 'local' ? 'Confirm browser version' : 'Confirm server version'}</Button>
+          <Button secondary disabled={busy} onClick={() => { restoreFocus.current = choice; setChoice(undefined); setError(''); }}>Cancel</Button>
+        </div>
+      </div> : <div className="actions" ref={choices}>
         {row.canCombine && <Button disabled={busy} onClick={() => void resolve('combine')}>Combine independent edits</Button>}
-        <Button secondary disabled={busy} onClick={() => void resolve('local')}>Keep browser version</Button>
-        <Button secondary disabled={busy} onClick={() => void resolve('remote')}>Use server version</Button>
-      </div>
+        <Button secondary disabled={busy} data-sync-choice="local" onClick={() => { setChoice('local'); setError(''); }}>Keep browser version</Button>
+        <Button secondary disabled={busy} data-sync-choice="remote" onClick={() => { setChoice('remote'); setError(''); }}>Use server version</Button>
+      </div>}
     </>}
     {error && <Notice error>{error}</Notice>}
   </div>;

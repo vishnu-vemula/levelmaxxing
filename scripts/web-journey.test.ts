@@ -143,7 +143,12 @@ test('Browser participant journey preserves checked bytes after receipt loss, sy
     training = finishWorkout(training, workoutId, Date.now());
     const food: FoodLog = { id: id(), name: 'Fixture lunch', date: '2026-11-28', meal: 'Lunch', quantity: 1,
       unit: 'serving', macros: { calories: 300, carbs: 20, protein: 26, fat: 14 }, source: 'Manual entry' };
-    const original: NutritionData = { meals: [food], recipes: [], groceries: [] };
+    const original: NutritionData = {
+      meals: [food],
+      recipes: [{ id: id(), name: 'Fixture recipe', servings: 2,
+        ingredients: [{ id: id(), name: 'Fixture ingredient', amount: '100 g', macros: food.macros }] }],
+      groceries: [{ id: id(), name: 'Fixture ingredient', amount: '100 g', checked: true, priceCents: 3050, store: 'Fixture shop' }],
+    };
     const nutrition = copyFoodLogs(original, [food], { date: '2026-11-29', meal: 'Dinner' }, id)!;
     await Promise.all([
       controller.save('training', training, null),
@@ -171,7 +176,12 @@ test('Browser participant journey preserves checked bytes after receipt loss, sy
     const guide = createLibraryTransport(account.request);
     const page = await guide.list({}, abort);
     assert.ok(page.cards.length);
-    assert.equal((await guide.detail(page.cards[0].id, abort)).guide.id, page.cards[0].id);
+    const guideId = page.cards[0].id;
+    assert.equal((await guide.detail(guideId, abort)).guide.id, guideId);
+    const { value: journal } = await reading.read('journal', abort);
+    assert.ok(journal && 'checkIns' in journal);
+    await controller.save('journal', { ...journal, bookmarks: [guideId] }, journal);
+    await until(() => controller.view('journal').status === 'saved');
 
     let receipt: string | undefined;
     const weight = await createProgressStore({
@@ -183,6 +193,9 @@ test('Browser participant journey preserves checked bytes after receipt loss, sy
     assert.equal((await weight.recent())[0]?.state, 'confirmed');
     const exported = await getAccountExportPage(account.request, null, abort);
     assert.equal(exported.workspace?.profile.value?.name, profile.name);
+    assert.deepEqual(exported.workspace?.nutrition.value?.recipes, original.recipes);
+    assert.deepEqual(exported.workspace?.nutrition.value?.groceries, original.groceries);
+    assert.deepEqual(exported.workspace?.journal.value?.bookmarks, [guideId]);
     assert.equal(exported.weight.groups[0].items[0].view.grams, measure.grams);
     const isolated = await getAccountExportPage(other.request, null, abort);
     assert.equal(isolated.workspace?.profile.value, null);

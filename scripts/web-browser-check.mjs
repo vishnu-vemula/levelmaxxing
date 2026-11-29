@@ -121,7 +121,7 @@ try {
   const see = title => until(() => page.evaluate(value => document.body?.innerText.includes(value), title), title);
   async function press(label) {
     await until(() => page.evaluate(value => {
-      const button = [...document.querySelectorAll('button')].find(item => item.textContent.trim() === value && !item.disabled);
+      const button = [...document.querySelectorAll('button')].find(item => item.textContent.trim() === value && !item.matches(':disabled') && item.getClientRects().length > 0);
       if (!button) return false;
       button.click();
       return true;
@@ -129,7 +129,7 @@ try {
   }
   async function submit(values, buttonLabel) {
     await until(() => page.evaluate((fields, label) => {
-      const button = [...document.querySelectorAll('button[type=submit]')].find(item => item.textContent.trim() === label && !item.disabled);
+      const button = [...document.querySelectorAll('button[type=submit]')].find(item => item.textContent.trim() === label && !item.matches(':disabled') && item.getClientRects().length > 0);
       if (!button?.form) return false;
       for (const [name, value] of Object.entries(fields)) {
         const input = button.form.elements.namedItem(name);
@@ -180,7 +180,7 @@ try {
   await press('Manual entry');
   await submit({ name: 'Fixture lunch', calories: '300', protein: '25', carbs: '30', fat: '10', meal: 'Lunch' }, 'Review food');
   await press('Save food');
-  await see('Fixture lunch');
+  await see('Edit Fixture lunch');
   await see('Synced');
 
   await pageRoute('#progress', 'Log a weigh-in');
@@ -195,9 +195,45 @@ try {
   await press('Restore record');
   await see('No archived records');
 
+  await pageRoute('#recipes', 'Create a recipe');
+  await press('+ New recipe');
+  await see('Ingredient 1');
+  const prefix = await page.evaluate(() => document.querySelector('fieldset.editor-row input[name$="-name"]')?.name.slice(0, -4));
+  assert.ok(prefix);
+  await submit({ name: 'Fixture porridge', servings: '2', [prefix + 'name']: 'Fixture oats',
+    [prefix + 'amount']: '100 g', [prefix + 'calories']: '400', [prefix + 'protein']: '20',
+    [prefix + 'carbs']: '60', [prefix + 'fat']: '8' }, 'Save recipe');
+  await until(() => page.evaluate(() => {
+    const portion = [...document.querySelectorAll('a')].find(link => link.textContent.trim() === 'Log a portion');
+    if (!portion) return false;
+    portion.click();
+    return true;
+  }), 'the saved recipe portion link');
+  await see('Log Fixture porridge');
+  await submit({ quantity: '1' }, 'Review food');
+  await press('Save food');
+  await see('Edit Fixture porridge');
+  await see('200 kcal');
+
+  await pageRoute('#groceries', 'Shopping list');
+  await submit({ name: 'Fixture apples', amount: '2', price: '30.50', store: 'Fixture shop' }, 'Add item');
+  await see('30.50 at Fixture shop');
+  await press('Mark picked up');
+  await see('1 of 1 picked up');
+
+  await pageRoute('#library', 'Browse guides');
+  await press('Read Build a reliable training log');
+  await see('Keep a recognizable name for the exercise');
+  await press('Bookmark guide');
+  await see('Remove bookmark');
+  await press('Bookmarked guides');
+  await press('Build a reliable training log');
+
   await pageRoute('#check-in', 'Past check-ins');
   await submit({ sleep: '7.5', note: 'Synthetic note' }, 'Save check-in');
   await see('7.5 h sleep');
+  await pageRoute('#coach', 'Daily review');
+  await see('sleep 7.5 h');
   await see('Synced');
   await pageRoute('#export', 'Prepare a private export');
   await press('Prepare export');
@@ -221,7 +257,7 @@ try {
   await see('What are you working toward?');
   assert.equal(await page.evaluate(() => document.querySelector('input[name=name]')?.value), '');
   assert.deepEqual(page.exceptions, []);
-  console.log('Participant browser check passed: sign-in, role denial, setup, training, nutrition, weight, archive, export, narrow dark layout, reload and account isolation.');
+  console.log('Participant browser check passed: sign-in, role denial, setup, training, nutrition, library, recipes, groceries, check-in, weight, archive, export, narrow dark layout, reload and account isolation.');
 } finally {
   socket?.close();
   await Promise.all(children.map(stop));

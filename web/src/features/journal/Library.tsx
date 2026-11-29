@@ -14,7 +14,8 @@ export function Library({ request }: { request: ApiRequester }) {
   const [page, setPage] = useState<Browse>();
   const [more, setMore] = useState<string | null>(null);
   const [selected, setSelected] = useState<string>();
-  const [detail, setDetail] = useState<{ data?: LibraryDetail; source: 'server' | 'bundle' }>();
+  const [loaded, setLoaded] = useState<{ id: string; data?: LibraryDetail; source: 'server' | 'bundle' }>();
+  const detail = loaded?.id === selected ? loaded : undefined;
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
@@ -37,10 +38,9 @@ export function Library({ request }: { request: ApiRequester }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    setDetail(undefined);
     if (selected && isLibraryId(selected)) void loadLibraryDetail(transport, selected, controller.signal).then(result => {
-      if (!controller.signal.aborted) setDetail(result);
-    }).catch(() => { if (!controller.signal.aborted) setDetail({ source: 'bundle' }); });
+      if (!controller.signal.aborted) setLoaded({ id: selected, ...result });
+    }).catch(() => { if (!controller.signal.aborted) setLoaded({ id: selected, source: 'bundle' }); });
     return () => controller.abort();
   }, [selected, transport]);
 
