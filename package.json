@@ -29,6 +29,8 @@
     "check:sql": "uv run --no-project --python 3.12 --with pglast==7.24 scripts/check-sql-drafts.py"
   },
   "devDependencies": {
+    "@levelmaxing/client-core": "workspace:*",
+    "@levelmaxing/contracts": "workspace:*",
     "@types/node": "24.10.1",
     "typescript": "5.9.3"
   }

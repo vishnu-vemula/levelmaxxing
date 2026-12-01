@@ -227,8 +227,10 @@ try {
   await press('Save program');
   await press('Start Full Body A');
   await press('Log Goblet squat set');
+  await see('1 of 3 planned sets');
   await press('Finish workout');
   await see('Completed workouts');
+  await see('1 logged sets');
 
   await pageRoute('#nutrition', 'Daily totals');
   await press('Manual entry');

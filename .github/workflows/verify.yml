@@ -134,6 +134,11 @@ jobs:
           java-version: '17'
       - &gradle
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+      - &android_sdk
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: platform-tools
+          accept-android-sdk-licenses: false
       - *configure
       - run: |
           sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.1.12297006' 'cmake;3.22.1'
@@ -163,6 +168,7 @@ jobs:
       - *workspace
       - *java
       - *gradle
+      - *android_sdk
       - *configure
       - run: |
           sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.1.12297006' 'cmake;3.22.1'
@@ -183,6 +189,7 @@ jobs:
       - *workspace
       - *java
       - *gradle
+      - *android_sdk
       - run: |
           sdkmanager 'platforms;android-36'
           bash mobile/kotlin/gradlew -p mobile/kotlin :app:testDebugUnitTest :app:assembleDebug
@@ -199,6 +206,7 @@ jobs:
       - *checkout
       - *java
       - *gradle
+      - *android_sdk
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           flutter-version: 3.47.0
