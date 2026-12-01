@@ -1,11 +1,12 @@
 import {objectValue} from '@levelmaxing/contracts';
 import {createRemoteJWKSet, customFetch, decodeProtectedHeader, errors, jwtVerify} from 'jose';
-import {unavailable} from '../../platform/http.ts';
+import {readJsonBody, unavailable} from '../../platform/http.ts';
 import type {AccountIdentity} from './access.ts';
 
 const secureTokenKeys = new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com');
 const projectIdPattern = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/;
 const maxKeyCacheSeconds = 5 * 60;
+const maxKeySetBytes = 64 * 1024;
 
 type VerifiedFirebaseIdentity = {
   uid: string;
@@ -31,18 +32,31 @@ export function createFirebaseTokenVerifier(projectId: string, fetchKeys: typeof
   const keys = createRemoteJWKSet(secureTokenKeys, {
     [customFetch]: async (input, init) => {
       const response = await fetchKeys(input, {...init, redirect: 'error'});
-      if (response.status === 200) {
-        const directives = response.headers.get('cache-control')?.split(',').map(value => value.trim().toLowerCase()) ?? [];
-        const revalidate = directives.some(directive => directive.split('=', 1)[0]?.trim() === 'no-cache' || directive === 'no-store');
-        const cacheSeconds = directives.map(directive => /^max-age\s*=\s*"?(\d+)"?$/.exec(directive))
-          .find(match => match !== null)?.[1];
-        const age = Number(response.headers.get('age') ?? 0);
-        const maxAge = Number(cacheSeconds ?? maxKeyCacheSeconds);
-        const ageSeconds = Number.isFinite(age) && age >= 0 ? age : 0;
-        const seconds = revalidate ? 0 : Math.max(0, Math.min(maxKeyCacheSeconds, maxAge - ageSeconds));
-        upstreamExpiresAt = Date.now() + seconds * 1_000;
+      if (response.status !== 200) {
+        void response.body?.cancel().catch(() => {});
+        return response;
       }
-      return response;
+      const receivedAt = Date.now();
+      const keySet = objectValue(await readJsonBody(response.body, maxKeySetBytes));
+      if (!Array.isArray(keySet?.keys) || !keySet.keys.every(objectValue) ||
+          !keySet.keys.some((raw) => {
+            const key = objectValue(raw);
+            return key?.kty === 'RSA' && typeof key.kid === 'string' && key.kid.length > 0 &&
+              typeof key.n === 'string' && key.n.length > 0 && typeof key.e === 'string' && key.e.length > 0;
+          })) throw unavailable();
+      const boundedResponse = Response.json(keySet);
+
+      // A failed refresh must leave the previous key set's deadline expired.
+      const directives = response.headers.get('cache-control')?.split(',').map(value => value.trim().toLowerCase()) ?? [];
+      const revalidate = directives.some(directive => directive.split('=', 1)[0]?.trim() === 'no-cache' || directive === 'no-store');
+      const cacheSeconds = directives.map(directive => /^max-age\s*=\s*"?(\d+)"?$/.exec(directive))
+        .find(match => match !== null)?.[1];
+      const age = Number(response.headers.get('age') ?? 0);
+      const maxAge = Number(cacheSeconds ?? maxKeyCacheSeconds);
+      const ageSeconds = Number.isFinite(age) && age >= 0 ? age : 0;
+      const seconds = revalidate ? 0 : Math.max(0, Math.min(maxKeyCacheSeconds, maxAge - ageSeconds));
+      upstreamExpiresAt = receivedAt + seconds * 1_000;
+      return boundedResponse;
     },
     timeoutDuration: 2_500,
     cooldownDuration: 30_000,

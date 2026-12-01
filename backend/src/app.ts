@@ -19,7 +19,7 @@ export type AppDependencies = {
 };
 type Route =
   | {method: 'GET'; grant: 'public'; handler: () => Response}
-  | {method: 'GET' | 'POST'; grant: 'participant' | 'operator'; handler: (request: Request, actor: Actor) => Promise<Response> | Response};
+  | {method: 'GET' | 'POST'; grant: 'participant' | 'recent-participant' | 'operator'; handler: (request: Request, actor: Actor) => Promise<Response> | Response};
 
 function withCors(response: Response, origin: string | null, allowed: string | undefined): Response {
   response.headers.append('vary', 'Origin');
@@ -37,7 +37,7 @@ export function createApp({verifyIdentity, syncStore, cursorCodec, workspaceStor
   const sync = createSyncHandlers(syncStore, cursorCodec);
   const workspace = createWorkspaceHandlers(workspaceStore);
   const history = createHistoryHandlers(historyStore);
-  const accountExport = createAccountExportHandlers(syncStore, workspaceStore, cursorCodec, requireRecentAuthentication);
+  const accountExport = createAccountExportHandlers(syncStore, workspaceStore, cursorCodec);
   const library = createLibraryHandlers(libraryCatalog);
   const routes = new Map<string, Route>([
     ['/healthz', {method: 'GET', grant: 'public', handler: () => json({status: 'ok'})}],
@@ -51,11 +51,8 @@ export function createApp({verifyIdentity, syncStore, cursorCodec, workspaceStor
     ['/v1/workspace/save', {method: 'POST', grant: 'participant', handler: workspace.save}],
     ['/v1/history', {method: 'GET', grant: 'participant', handler: history.page}],
     ['/v1/history/move', {method: 'POST', grant: 'participant', handler: history.move}],
-    ['/v1/account/export/history', {method: 'GET', grant: 'participant', handler: (request, actor) => {
-      requireRecentAuthentication(actor);
-      return history.page(request, actor);
-    }}],
-    ['/v1/account/export', {method: 'GET', grant: 'participant', handler: accountExport.read}],
+    ['/v1/account/export/history', {method: 'GET', grant: 'recent-participant', handler: history.page}],
+    ['/v1/account/export', {method: 'GET', grant: 'recent-participant', handler: accountExport.read}],
     ['/v1/library', {method: 'GET', grant: 'participant', handler: library.list}],
     ['/v1/library/guide', {method: 'GET', grant: 'participant', handler: library.read}],
     ['/v1/admin/access', {method: 'GET', grant: 'operator', handler: () => json({role: 'operator'})}],
@@ -85,8 +82,12 @@ export function createApp({verifyIdentity, syncStore, cursorCodec, workspaceStor
         response = route.handler();
       } else {
         const actor = await authenticate(request, verifyIdentity);
-        if (route.grant === 'operator') requireOperator(actor);
-        else requireParticipant(actor);
+        if (route.grant === 'operator') {
+          requireOperator(actor);
+        } else {
+          requireParticipant(actor);
+          if (route.grant === 'recent-participant') requireRecentAuthentication(actor);
+        }
         response = await route.handler(request, actor);
       }
     } catch (error) {
@@ -95,7 +96,15 @@ export function createApp({verifyIdentity, syncStore, cursorCodec, workspaceStor
       if (route && problem.status === 405) response.headers.set('allow', route.method);
     }
     response.headers.set('x-request-id', requestId);
-    log?.({event: 'api.request', requestId, route: route ? path : 'unmatched', status: response.status, durationMs: Math.round(performance.now() - start)});
+    if (log) {
+      // A logging failure must never obscure a committed operation's response.
+      try {
+        void Promise.resolve(log({
+          event: 'api.request', requestId, route: route ? path : 'unmatched', status: response.status,
+          durationMs: Math.round(performance.now() - start),
+        })).catch(() => {});
+      } catch { /* Logging is best-effort. */ }
+    }
     return withCors(response, origin, allowedOrigin);
   };
 }

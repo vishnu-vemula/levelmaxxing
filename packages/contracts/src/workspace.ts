@@ -42,6 +42,17 @@ export type WorkspaceSnapshot<K extends WorkspaceSection = WorkspaceSection> = {
 export type WorkspaceSave = { [K in WorkspaceSection]: { section: K; expect: number; operationId: string; value: WorkspaceValues[K] } }[WorkspaceSection];
 export type WorkspaceSaveResult<K extends WorkspaceSection = WorkspaceSection> = { outcome: 'applied' | 'conflict'; snapshot: WorkspaceSnapshot<K> };
 
+function comparableWorkspaceValue(value: unknown): string | undefined {
+  return JSON.stringify(value, (_key, item: unknown) => {
+    const record = objectValue(item);
+    return record ? Object.fromEntries(Object.keys(record).sort().map((key) => [key, record[key]])) : item;
+  });
+}
+
+export function sameWorkspaceValue(left: unknown, right: unknown): boolean {
+  return left === right || comparableWorkspaceValue(left) === comparableWorkspaceValue(right);
+}
+
 type Rule = (value: unknown) => boolean;
 const string = (max: number, min = 0): Rule => (value) =>
   typeof value === 'string' && value.length >= min && value.length <= max && !/[\u0000\uD800-\uDFFF]/u.test(value) && (min === 0 || value.trim().length > 0);

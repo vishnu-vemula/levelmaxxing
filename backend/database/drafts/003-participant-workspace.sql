@@ -275,7 +275,7 @@ BEGIN
         ORDER BY s.version DESC LIMIT 1;
 
         v_version := coalesce(v_version, 0);
-        IF v_version = p_expect THEN
+        IF v_version = p_expect AND v_version < 9007199254740991 THEN
             v_version := v_version + 1;
             v_value := p_value;
             v_outcome := 'applied';

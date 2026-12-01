@@ -1,6 +1,7 @@
 import {
   matchesWorkspaceHistoryMove, parseWorkspaceHistoryMoveResult, parseWorkspaceHistoryPage, isEpoch, isRevision, isUuid, matchesPushResults, objectValue, parseDeviceRegistration, parsePushResponse, parseSyncGroups,
   parseWorkspaceBatchResponse, parseWorkspaceCheckedSaveResult, parseWorkspaceSaveResult, parseWorkspaceSnapshot,
+  sameWorkspaceValue, type WorkspaceSave, type WorkspaceSaveResult,
 } from '@levelmaxing/contracts';
 import {decodeJwt} from 'jose';
 import {createApp, type AppDependencies} from './app.ts';
@@ -8,7 +9,7 @@ import {createFirebaseTokenVerifier, participantRequired, type IdentityVerifier}
 import type {HistoryStore} from './features/history/index.ts';
 import {createCursorCodec, type SyncStore} from './features/sync/index.ts';
 import {readWorkspaceBatchIndividually, workspaceCheckedUnavailable, workspaceOperationChanged, type WorkspaceStore} from './features/workspace/index.ts';
-import {contextChanged, cursorExpired, HttpProblem, unavailable, unauthorized} from './platform/http.ts';
+import {contextChanged, cursorExpired, HttpProblem, readJsonBody, unavailable} from './platform/http.ts';
 
 export type CloudConfig = {
   firebaseProjectId: string;
@@ -21,6 +22,13 @@ export type CloudConfig = {
 };
 
 const missingWorkspaceBatch = Symbol('missing workspace batch RPC');
+// The largest RPC can return four workspace values up to 512 KiB each.
+const maxRpcBodyBytes = 4 * 512 * 1024 + 64 * 1024;
+
+function matchesWorkspaceReceipt(command: WorkspaceSave, result: WorkspaceSaveResult): boolean {
+  return result.outcome === 'conflict' ||
+    (result.snapshot.version === command.expect + 1 && sameWorkspaceValue(result.snapshot.value, command.value));
+}
 
 type ReadEnvironment = (name: string) => string | undefined;
 
@@ -76,13 +84,18 @@ export function createCloudApp(config: CloudConfig) {
   }
 
   async function body(response: Response): Promise<unknown> {
-    try { return await response.json(); } catch { throw unavailable(); }
+    try { return await readJsonBody(response.body, maxRpcBodyBytes); } catch { throw unavailable(); }
   }
 
   async function rpc(name: string, token: string, signal: AbortSignal, args: unknown): Promise<unknown> {
     const reply = await call('/rest/v1/rpc/' + name, token, signal, args);
     if (reply.ok) return await body(reply);
-    if (reply.status === 401 && name !== 'levelmaxing_resolve_firebase_user_v1') throw unauthorized();
+    // The Firebase verifier and account directory determine session validity.
+    // A provider 401 can also mean bad gateway or Data API configuration.
+    if (reply.status === 401) {
+      void reply.body?.cancel().catch(() => {});
+      throw unavailable();
+    }
     const problem = objectValue(await body(reply));
     if (reply.status === 404 && problem?.code === 'PGRST202') {
       if (name === 'levelmaxing_workspace_batch_v1') return missingWorkspaceBatch;
@@ -166,7 +179,7 @@ export function createCloudApp(config: CloudConfig) {
         p_section: section, p_expect: expect, p_operation_id: operationId, p_value: value, p_known: known,
       });
       const result = parseWorkspaceCheckedSaveResult(section, data);
-      if (!result || (result.outcome === 'applied' && result.snapshot.version !== expect + 1)) throw unavailable();
+      if (!result || !matchesWorkspaceReceipt(command, result)) throw unavailable();
       return result;
     },
     async save(actor, command) {
@@ -175,9 +188,7 @@ export function createCloudApp(config: CloudConfig) {
         p_section: section, p_expect: expect, p_operation_id: operationId, p_value: value,
       });
       const result = parseWorkspaceSaveResult(section, data);
-      if (!result || (result.outcome === 'applied' && result.snapshot.version !== expect + 1)) {
-        throw unavailable();
-      }
+      if (!result || !matchesWorkspaceReceipt(command, result)) throw unavailable();
       return result;
     },
   };

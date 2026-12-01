@@ -172,6 +172,30 @@ test('key revalidation follows the provider cache deadline', async () => {
   assert.equal(jwksLoads, 2);
 });
 
+test('a malformed key refresh cannot extend trust in the expired key set', async () => {
+  const jwt = await token();
+  let loads = 0;
+  let directoryCalls = 0;
+  const request = scaffold(async () => {
+    directoryCalls++;
+    return Response.json({accountId, role: 'participant'});
+  }, async () => {
+    loads++;
+    if (loads === 1) return jwks({'cache-control': 'max-age=0'});
+    const headers = {'cache-control': 'max-age=300'};
+    if (loads === 2) return new Response('{invalid', {headers});
+    if (loads === 3) return Response.json({keys: []}, {headers});
+    return jwks();
+  });
+
+  assert.equal((await request('/v1/session', jwt)).status, 200);
+  await problem(await request('/v1/session', jwt), 503, 'dependency_unavailable');
+  await problem(await request('/v1/session', jwt), 503, 'dependency_unavailable');
+  assert.equal(directoryCalls, 1);
+  assert.equal((await request('/v1/session', jwt)).status, 200);
+  assert.equal(loads, 4);
+});
+
 test('the internal operator grant and a signed Firebase TOTP factor are both required', async () => {
   const totpClaim = {firebase: {sign_in_provider: 'password', sign_in_second_factor: 'totp'}};
   const enrolledOperator = await token(totpClaim);
@@ -227,6 +251,7 @@ test('sync RPC errors and malformed success bodies retain their stable public pr
   const replies = [
     Response.json({code: 'P0001', message: 'cursor_expired'}, {status: 400}),
     Response.json({code: '42501', message: 'participant_required'}, {status: 403}),
+    Response.json({message: 'provider rejected an API key'}, {status: 401}),
     Response.json({epoch: 'broken', highWater: '1', groups: []}),
     Response.json({message: 'internal database detail'}, {status: 500}),
   ];
@@ -238,6 +263,7 @@ test('sync RPC errors and malformed success bodies retain their stable public pr
   });
   await problem(await request('/v1/sync/pull', jwt), 410, 'cursor_expired');
   await problem(await request('/v1/sync/pull', jwt), 403, 'participant_required');
+  await problem(await request('/v1/sync/pull', jwt), 503, 'dependency_unavailable');
   await problem(await request('/v1/sync/pull', jwt), 503, 'dependency_unavailable');
   const availability = await request('/v1/sync/pull', jwt);
   assert.equal(availability.status, 503);
@@ -309,6 +335,56 @@ test('workspace RPCs use the verified participant JWT and validate scoped reads 
   await problem(await request('/v1/workspace/save', jwt, command), 409, 'workspace_operation_changed');
   saveReply = Response.json({code: '42501', message: 'participant_required'}, {status: 403});
   await problem(await request('/v1/workspace/save', jwt, command), 403, 'participant_required');
+});
+
+test('provider responses stop reading once their byte budget is exceeded', async () => {
+  const jwt = await token();
+  for (const provider of ['keys', 'rpc'] as const) {
+    let cancelled = false;
+    let chunks = 0;
+    const chunk = new Uint8Array(32 * 1024).fill(32);
+    const response = () => new Response(new ReadableStream({
+      pull(controller) {
+        chunks++;
+        if (chunks <= 100) controller.enqueue(chunk);
+        else controller.close();
+      },
+      cancel() { cancelled = true; },
+    }));
+    const request = scaffold(async url => {
+      assert.equal(provider, 'rpc');
+      assert.equal(new URL(String(url)).pathname, directory);
+      return response();
+    }, provider === 'keys' ? async () => response() : jwks);
+
+    await problem(await request('/v1/session', jwt), 503, 'dependency_unavailable');
+    assert.equal(cancelled, true, provider);
+    assert.ok(chunks < 100, provider);
+  }
+});
+
+test('both workspace save routes reject a different applied value and accept reordered keys', async () => {
+  const jwt = await token();
+  const command = {section: 'journal', expect: 0, operationId: entityId,
+    value: {checkIns: [], activities: [], bookmarks: ['food-label', 'training-log']}};
+  let bookmarks = [...command.value.bookmarks].reverse();
+  const tag = 'a'.repeat(64);
+  const request = scaffold(async url => {
+    const path = new URL(String(url)).pathname;
+    if (path === directory) return Response.json({accountId, role: 'participant'});
+    const checked = path === '/rest/v1/rpc/levelmaxing_workspace_save_checked_v1';
+    assert.ok(checked || path === '/rest/v1/rpc/levelmaxing_workspace_save_v1');
+    return Response.json({outcome: 'applied', snapshot: {version: 1, value: {bookmarks, activities: [], checkIns: []}},
+      ...(checked ? {tag} : {})});
+  });
+  const save = () => request('/v1/workspace/save', jwt, command);
+  const checked = () => request('/v1/workspace/save-checked', jwt, {command, known: '0'.repeat(64)});
+  await problem(await save(), 503, 'dependency_unavailable');
+  await problem(await checked(), 503, 'dependency_unavailable');
+  bookmarks = command.value.bookmarks;
+  const snapshot = {version: 1, value: command.value};
+  assert.deepEqual(await (await save()).json(), {outcome: 'applied', snapshot});
+  assert.deepEqual(await (await checked()).json(), {outcome: 'applied', snapshot, tag});
 });
 
 test('account export requires recent Firebase authentication even when the ID token was just issued', async () => {

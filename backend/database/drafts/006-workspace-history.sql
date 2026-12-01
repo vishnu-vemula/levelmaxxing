@@ -144,7 +144,7 @@ BEGIN
         ORDER BY s.version DESC LIMIT 1;
 
         v_version := coalesce(v_version, 0);
-        IF v_version = p_expect
+        IF v_version = p_expect AND v_version < 9007199254740991
             AND NOT levelmaxing_private.workspace_contains_archived_v1(v_account_id, p_section, p_value) THEN
             v_version := v_version + 1;
             v_value := p_value;
@@ -395,12 +395,12 @@ BEGIN
                     FROM jsonb_array_elements(v_next_active) AS item(entry);
                 END IF;
                 v_next_value := jsonb_set(v_value, ARRAY[v_field], v_next_active);
-                -- JSONB's text form includes spaces. This deliberately leaves
-                -- headroom so the next ordinary phone write still fits v1.
-                IF jsonb_array_length(v_next_active) > v_count_limit OR octet_length(convert_to(jsonb_build_object(
+                -- Match the compact client envelope while preserving spaces in
+                -- strings. JSONB numeric spelling can still be conservative.
+                IF jsonb_array_length(v_next_active) > v_count_limit OR octet_length(convert_to(regexp_replace(jsonb_build_object(
                     'section', v_section, 'expect', 9007199254740991,
                     'operationId', p_operation_id, 'value', v_next_value
-                )::text, 'UTF8')) > 262144 THEN
+                )::text COLLATE "C", $pattern$("(?:[^"\\]|\\.)*")| +$pattern$, $replacement$\1$replacement$, 'g'), 'UTF8')) > 262144 THEN
                     v_outcome := 'capacity';
                 ELSE
                     -- The records immediately reappear in the active version

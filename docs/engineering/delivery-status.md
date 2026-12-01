@@ -68,6 +68,8 @@ Nine focused cases passed using Node with cached tooling because the pinned pnpm
 | S17 | Export committed account records after fresh Firebase authentication. | Loopback and signed-token fixture coverage for export. Store sandbox, end-to-end erasure, retention policy and recovery drills remain open. |
 | S20–S21 | Verify scoped operations and controlled recovery and release. | Owner-provisioned roles, accepted retention/restore drill, supported device matrix and release approval. |
 
+On 1 December 2026, S01-S02 and S17 regression checks passed for malformed Firebase key refresh, retryable provider errors, workspace receipt correlation, stable write responses during logging failures and recent-auth export. Local archive selection preserved ordering and byte limits with bounded candidates. Workspace typechecks, dependency boundaries, the web and admin builds, and an in-memory Node HTTP parser check passed. The broader backend and client-journey run passed 50 of 73 tests. The other 23 hit the Windows loopback restriction or an assertion downstream of it. The SQL draft changes were reviewed statically. Parser validation, an owner-prepared PostgreSQL run, and live Firebase/Supabase ingress checks remain open.
+
 ## First release slices · 25 November 2026
 
 The [release execution board](../product/01-release-plan.md#release-execution) links these increments to their native, hosted and provider dependencies. The workspace contract and PostgreSQL schema require no change for either increment.

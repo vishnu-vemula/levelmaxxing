@@ -103,19 +103,27 @@ function compareWorkoutsDescending(left: Workout, right: Workout): number {
 
 export function archivePage(archive: ReadonlyMap<string, ArchivedHistoryRow> | undefined, query: WorkspaceHistoryQuery): WorkspaceHistoryPage {
   const before = query.before;
-  const afterCursor = Array.from(archive?.values() ?? [])
-    .filter((record) => !before || compareDescending(record, before) > 0)
-    .sort(compareDescending);
+  // Keep one lookahead row in addition to the page. The local archive is a Map
+  // for atomic moves by ID, while PostgreSQL uses an ordered index for paging.
+  const candidates: ArchivedHistoryRow[] = [];
+  const candidateLimit = query.limit + 1;
+  for (const record of archive?.values() ?? []) {
+    if (before && compareDescending(record, before) <= 0) continue;
+    const position = candidates.findIndex((candidate) => compareDescending(record, candidate) < 0);
+    if (position !== -1) candidates.splice(position, 0, record);
+    else if (candidates.length < candidateLimit) candidates.push(record);
+    if (candidates.length > candidateLimit) candidates.pop();
+  }
   const rows: ArchivedHistoryRow[] = [];
   const encoder = new TextEncoder();
   // Leave room for the envelope and the last row's cursor.
   let remainingBytes = 1024 * 1024 - 256;
-  for (const record of afterCursor.slice(0, query.limit)) {
+  for (const record of candidates.slice(0, query.limit)) {
     const bytes = encoder.encode(JSON.stringify(record)).byteLength + 1;
     if (bytes > remainingBytes) break;
     rows.push(record);
     remainingBytes -= bytes;
   }
-  const last = afterCursor.length > rows.length ? rows.at(-1) : undefined;
+  const last = candidates.length > rows.length ? rows.at(-1) : undefined;
   return {rows: structuredClone(rows), next: last ? {date: last.date, id: last.id} : null};
 }

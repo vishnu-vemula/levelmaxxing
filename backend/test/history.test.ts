@@ -8,6 +8,7 @@ import {
   type WorkspaceHistoryQuery, type WorkspaceHistoryRow, type WorkspaceSave, type WorkspaceSection,
 } from '@levelmaxing/contracts';
 import {createLocalApp} from '../src/local.ts';
+import {archivePage, type ArchivedHistoryRow} from '../src/features/history/index.ts';
 import {createNodeServer} from '../src/platform/node-http.ts';
 
 const token = () => randomBytes(32).toString('hex');
@@ -90,6 +91,27 @@ function nutrition(meals: FoodLog[]): NutritionData {
   return {meals, recipes: [], groceries: []};
 }
 
+test('bounded archive selection walks an unordered archive across tied dates and byte limits', () => {
+  const archive = new Map<string, ArchivedHistoryRow>();
+  const expected = Array.from({length: 31}, (_, index) => `item-${String(index).padStart(2, '0')}`).reverse();
+  for (let index = 0; index < expected.length; index++) {
+    const id = expected[(index * 7) % expected.length];
+    const value = largeArchivedWorkout(id);
+    archive.set(id, {id, date: '2026-10-06', value, tag: 'a'.repeat(64)});
+  }
+  const visited: string[] = [];
+  let before: WorkspaceHistoryQuery['before'];
+  for (let page = 0; page < expected.length; page++) {
+    const {rows, next} = archivePage(archive, {kind: 'workouts', limit: 20, ...(before ? {before} : {})});
+    assert.ok(rows.length > 0 && rows.length <= 4);
+    visited.push(...rows.map(({id}) => id));
+    if (!next) break;
+    assert.equal(next.id, rows.at(-1)?.id);
+    before = next;
+  }
+  assert.deepEqual(visited, expected);
+});
+
 function training(history: Workout[], session: Workout | null = null): TrainingData {
   return {history, session, programs: [], activeProgramId: null};
 }
@@ -97,6 +119,13 @@ function training(history: Workout[], session: Workout | null = null): TrainingD
 function workout(id: string, finishedAt: string | null): Workout {
   return {id, name: 'Sample workout', programId: 'program', dayId: 'day', startedAt: '2026-10-05T03:25:00.000Z', finishedAt,
     exercises: [{id: 'exercise', name: 'Sample squat', sets: 2, reps: 8, restSeconds: 90, logged: [{id: 'set-a', reps: 8, grams: 28000}]}]};
+}
+
+function largeArchivedWorkout(id: string): Workout {
+  return {...workout(id, '2026-10-06T00:07:00.000Z'), exercises: Array.from({length: 52}, (_, i) => ({
+    id: 'exercise-' + i, name: 'Synthetic movement', sets: 90, reps: 8, restSeconds: 60,
+    logged: Array.from({length: 90}, (_, j) => ({id: 'example-set-' + j, reps: 8, grams: 28000})),
+  }))};
 }
 
 function archiveOperation(kind: WorkspaceHistoryKind, ids: string[], head: {expectVersion: number; known: string}) {
@@ -258,10 +287,7 @@ test('restore that would exceed the legacy workspace write cap keeps the active 
 test('archive page remains byte-bounded and walks all large workouts without losing a row', async (t) => {
   const api = await fixture(t);
   // Only one of these fits within an ordinary training workspace at a time.
-  const large: Workout = {...workout('large', '2026-10-06T00:07:00.000Z'), exercises: Array.from({length: 52}, (_, i) => ({
-    id: 'exercise-' + i, name: 'Synthetic movement', sets: 90, reps: 8, restSeconds: 60,
-    logged: Array.from({length: 90}, (_, j) => ({id: 'example-set-' + j, reps: 8, grams: 28000})),
-  }))};
+  const large = largeArchivedWorkout('large');
   assert.ok(Buffer.byteLength(JSON.stringify(large)) > 200 * 1024);
   for (let i = 0; i < 6; i++) {
     const record = {...large, id: 'archive-' + i};

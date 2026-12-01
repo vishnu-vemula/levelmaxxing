@@ -10,11 +10,9 @@ export function createAccountExportHandlers(
   syncStore: SyncStore,
   workspaceStore: WorkspaceStore | undefined,
   codec: CursorCodec,
-  requireRecentAuthentication: (actor: Actor) => void,
 ) {
   return {
     async read(request: Request, actor: Actor): Promise<Response> {
-      requireRecentAuthentication(actor);
       if (!workspaceStore) throw unavailable();
       const query = new URL(request.url).searchParams;
       const cursors = query.getAll('cursor');

@@ -60,7 +60,8 @@ export function createMemoryWorkspaceStore(): WorkspaceStore & HistoryStore {
     const current = stored?.snapshot ?? emptyWorkspace;
     const matchesBase = known === undefined || known === (stored?.tag ?? WORKSPACE_EMPTY_TAG);
     let result: WorkspaceSaveResult;
-    if (expect === current.version && matchesBase && !hasArchivedWorkspaceRecords(command, account.archive.meals, account.archive.workouts)) {
+    if (expect === current.version && current.version < Number.MAX_SAFE_INTEGER && matchesBase &&
+        !hasArchivedWorkspaceRecords(command, account.archive.meals, account.archive.workouts)) {
       const snapshot = {version: current.version + 1, value: structuredClone(value)};
       account.sections.set(section, {snapshot, tag: digestTag(digest)});
       result = {outcome: 'applied', snapshot};

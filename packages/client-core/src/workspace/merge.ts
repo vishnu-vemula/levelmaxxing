@@ -1,15 +1,6 @@
-import { objectValue, parseWorkspaceValue, type JournalData, type NutritionData, type WorkspaceSection, type WorkspaceSnapshot } from '@levelmaxing/contracts';
+import { parseWorkspaceValue, sameWorkspaceValue, type JournalData, type NutritionData, type WorkspaceSection, type WorkspaceSnapshot } from '@levelmaxing/contracts';
 
-function comparable(value: unknown): string | undefined {
-  return JSON.stringify(value, (_key, item: unknown) => {
-    const record = objectValue(item);
-    return record ? Object.fromEntries(Object.keys(record).sort().map((key) => [key, record[key]])) : item;
-  });
-}
-
-export function sameWorkspaceValue(left: unknown, right: unknown): boolean {
-  return left === right || comparable(left) === comparable(right);
-}
+export { sameWorkspaceValue } from '@levelmaxing/contracts';
 
 function mergeRows<T>(
   original: readonly T[], device: readonly T[], server: readonly T[], identify: (item: T) => string,

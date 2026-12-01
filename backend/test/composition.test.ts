@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import {PassThrough} from 'node:stream';
 import {test} from 'node:test';
 import {parseProblemDetails, parsePullResponse} from '@levelmaxing/contracts';
 import {createApp} from '../src/app.ts';
 import {createCloudApp, readCloudConfig} from '../src/cloud.ts';
 import {createCursorCodec, createMemorySyncStore} from '../src/features/sync/index.ts';
+import {createLocalApp} from '../src/local.ts';
+import {createNodeServer} from '../src/platform/node-http.ts';
 
 const firebaseProjectId = 'levelmaxing-fixture';
 const supabaseUrl = 'https://sandbox.supabase.example';
@@ -91,4 +94,57 @@ test('the injected cursor codec controls authenticated pull expiry', async () =>
   const expired = await request(continued);
   assert.equal(expired.status, 410);
   assert.equal(parseProblemDetails(await expired.json())?.code, 'cursor_expired');
+});
+
+test('a failed log sink preserves the committed workspace response and replay', async () => {
+  const participantToken = 'fixture-participant-11111111111111111';
+  let logAttempts = 0;
+  const app = createLocalApp({participantToken, log() {
+    if (++logAttempts === 1) throw new Error('synthetic logging failure');
+    return Promise.reject(new Error('synthetic async logging failure'));
+  }});
+  const command = {section: 'journal', expect: 0, operationId: crypto.randomUUID(),
+    value: {checkIns: [], activities: [], bookmarks: ['food-label']}};
+  const save = () => app(new Request('http://localhost/v1/workspace/save', {
+    method: 'POST', headers: {authorization: `Bearer ${participantToken}`, 'content-type': 'application/json'},
+    body: JSON.stringify(command),
+  }));
+  const expected = {outcome: 'applied', snapshot: {version: 1, value: command.value}};
+  for (let retry = 0; retry < 2; retry++) {
+    const response = await save();
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), expected);
+  }
+  assert.equal(logAttempts, 2);
+});
+
+test('Node adapter reports transport failures as correlated problems', async () => {
+  const server = createNodeServer(async () => { throw new Error('synthetic handler failure'); }, 4321);
+  assert.ok('connectionsCheckingInterval' in server);
+  assert.equal(server.connectionsCheckingInterval, 1_000);
+  const listener = server.listeners('request')[0];
+  assert.ok(listener);
+  for (const [method, host, expectedStatus, code] of [
+    ['TRACE', 'localhost:4321', 501, 'method_not_implemented'],
+    ['GET', 'wrong-host:4321', 400, 'invalid_request_target'],
+    ['GET', 'localhost:4321', 500, 'internal_error'],
+  ] as const) {
+    const chunks: Buffer[] = [];
+    let status = 0;
+    let requestId: string | undefined;
+    const response = Object.assign(new PassThrough(), {
+      writeHead(value: number, headers: Record<string, string>) {
+        status = value;
+        requestId = headers['x-request-id'];
+        return this;
+      },
+    });
+    response.on('data', (chunk: Buffer) => chunks.push(chunk));
+    await listener({method, url: '/healthz', headers: {host}, complete: true}, response);
+    const problem = parseProblemDetails(JSON.parse(Buffer.concat(chunks).toString()));
+    assert.equal(status, expectedStatus);
+    assert.equal(problem?.code, code);
+    assert.ok(requestId);
+    assert.equal(problem?.instance, 'urn:uuid:' + requestId);
+  }
 });

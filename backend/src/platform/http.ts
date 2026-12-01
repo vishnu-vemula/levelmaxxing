@@ -31,6 +31,7 @@ export function problemResponse(error: HttpProblem, requestId: string): Response
     instance: 'urn:uuid:' + requestId,
   };
   const response = json(body, error.status);
+  response.headers.set('x-request-id', requestId);
   response.headers.set('content-type', 'application/problem+json; charset=utf-8');
   if (error.status === 401) response.headers.set('www-authenticate', 'Bearer realm="levelmaxing"');
   if (error.status === 503) response.headers.set('retry-after', '2');
@@ -44,19 +45,25 @@ export async function readJson(request: Request, maxBytes: number): Promise<unkn
   if (Number(request.headers.get('content-length')) > maxBytes) {
     throw new HttpProblem(413, 'body_too_large', 'The request exceeds the byte limit');
   }
-  if (!request.body) throw new HttpProblem(400, 'invalid_json', 'A JSON request body is required');
+  return readJsonBody(request.body, maxBytes);
+}
 
-  const reader = request.body.getReader();
+export async function readJsonBody(body: ReadableStream<Uint8Array> | null, maxBytes: number): Promise<unknown> {
+  if (!body) throw new HttpProblem(400, 'invalid_json', 'A JSON request body is required');
+  const reader = body.getReader();
   const decoder = new TextDecoder('utf-8', {fatal: true});
   let total = 0;
   let text = '';
+  let exhausted = false;
   try {
     while (true) {
       const {done, value} = await reader.read();
-      if (done) break;
+      if (done) {
+        exhausted = true;
+        break;
+      }
       total += value.byteLength;
       if (total > maxBytes) {
-        void reader.cancel().catch(() => {});
         throw new HttpProblem(413, 'body_too_large', 'The request exceeds the byte limit');
       }
       text += decoder.decode(value, {stream: true});
@@ -66,6 +73,7 @@ export async function readJson(request: Request, maxBytes: number): Promise<unkn
     if (error instanceof HttpProblem) throw error;
     throw new HttpProblem(400, 'invalid_json', 'The request body is not valid UTF-8 JSON');
   } finally {
+    if (!exhausted) void reader.cancel().catch(() => {});
     reader.releaseLock();
   }
 }
