@@ -2,9 +2,12 @@ import { ApiFailure, createApiRequester, type ApiRequester } from '@levelmaxing/
 import { parseSessionResponse } from '@levelmaxing/contracts';
 import type { WebConfig } from '../../platform/config.ts';
 
+type Confirmation = { method: 'password'; run(password: string): Promise<void> } |
+  { method: 'google'; run(): Promise<void> };
+
 export type Credential = {
   token(force?: boolean): Promise<string>;
-  confirm?(password: string): Promise<void>;
+  confirm?: Confirmation;
 };
 export type Account = {
   scope: string;
@@ -34,7 +37,7 @@ export async function bindAccount(config: WebConfig, credential: Credential, lif
     try {
       try { return await send(); }
       catch (error) {
-        if (config.identity.kind !== 'firebase' || !(error instanceof ApiFailure) || error.status !== 401) throw error;
+        if (!(error instanceof ApiFailure) || error.status !== 401) throw error;
         return await send(true);
       }
     } catch (error) {

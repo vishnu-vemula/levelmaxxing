@@ -2,17 +2,16 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const web = join(root, 'web');
 const require = createRequire(new URL('../web/package.json', import.meta.url));
-const vite = join(dirname(require.resolve('vite/package.json')), 'bin', 'vite.js');
 const host = 'http://127.0.0.1:5174';
 const scratch = await mkdtemp(join(tmpdir(), 'levelmaxing-web-'));
 const primary = randomBytes(32).toString('hex');
@@ -22,6 +21,56 @@ const chrome = process.env.CHROME_BIN ?? (process.platform === 'win32' ? 'C:/Pro
   process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'google-chrome');
 const children = [];
 let socket;
+let dev;
+
+async function startWebFixture() {
+  const { createServer } = await import(pathToFileURL(require.resolve('vite')).href);
+  await writeFile(join(scratch, '.env'), [
+    'VITE_FIREBASE_API_KEY=fixture',
+    'VITE_FIREBASE_PROJECT_ID=fixture-project',
+    'VITE_FIREBASE_APP_ID=fixture-app',
+  ].join('\n'));
+  const fixtureId = '\0levelmaxing-browser-fixture';
+  dev = await createServer({
+    root: web,
+    envDir: scratch,
+    plugins: [{
+      name: 'participant-browser-fixture',
+      enforce: 'pre',
+      resolveId(source, importer) {
+        if (source === './firebase.ts' && importer?.endsWith('/src/features/session/index.tsx')) return fixtureId;
+      },
+      load(id) {
+        if (id !== fixtureId) return;
+        return `export function firebaseIdentity() {
+          let listener;
+          let googleAttempts = 0;
+          const primary = ${JSON.stringify(primary)};
+          const credentials = new Map([
+            ['participant@example.test', primary],
+            ['operator@example.test', ${JSON.stringify(operator)}],
+          ]);
+          return {
+            observe(callback) { listener = callback; callback(null); return () => { listener = undefined; }; },
+            async authenticate(email, password) {
+              if (!credentials.has(email) || credentials.get(email) !== password) throw { code: 'auth/invalid-credential' };
+              listener?.({ token: async () => password, confirm: { method: 'password', async run(value) {
+                if (value !== password) throw { code: 'auth/invalid-credential' };
+              } } });
+            },
+            async authenticateWithGoogle() {
+              if (++googleAttempts === 1) throw { code: 'auth/popup-closed-by-user' };
+              listener?.({ token: async () => ${JSON.stringify(secondary)}, confirm: { method: 'google', async run() {} } });
+            },
+            async reset() {},
+            async signOut() { listener?.(null); },
+          };
+        }`;
+      },
+    }],
+  });
+  await dev.listen();
+}
 
 function launch(bin, args, cwd, config = {}) {
   const child = spawn(bin, args, { cwd, env: { ...process.env, ...config }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -109,8 +158,7 @@ try {
     LEVELMAXING_LOCAL_TOKEN: primary, LEVELMAXING_LOCAL_SECOND_TOKEN: secondary, LEVELMAXING_LOCAL_OPERATOR_TOKEN: operator,
   });
   await until(() => api.ready('api.listening'), 'the local API');
-  const dev = launch(process.execPath, [vite], web, { VITE_LEVELMAXING_AUTH_MODE: 'local' });
-  await until(() => dev.ready(host), 'the Vite listener');
+  await startWebFixture();
   try {
     const live = await fetch(host + '/api/healthz', { signal: AbortSignal.timeout(3000) });
     assert.deepEqual(await live.json(), { status: 'ok' });
@@ -146,27 +194,33 @@ try {
     await page.evaluate(route => { location.hash = route; }, hash);
     await see(title);
   };
+  async function finishSetup(name) {
+    await submit({ name, goal: 'Get stronger', experience: 'Beginner' }, 'Continue');
+    await see('How will you train?');
+    await page.evaluate(() => {
+      document.querySelector('input[name=equipment][value=Dumbbells]').checked = true;
+      document.querySelector('input[name=weekdays][value=Mon]').checked = true;
+    });
+    await submit({ minutes: '45' }, 'Continue');
+    await see('Which muscles matter most?');
+    await press('Continue');
+    await see('Set a starting target');
+    await submit({ calories: '2000', units: 'kg' }, 'Finish setup');
+    await see('Synced');
+  }
   await page.send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
   await page.send('Page.navigate', { url: host });
-  await see('Development access token');
-  await submit({ password: operator }, 'Sign in');
+  await see('Welcome back');
+  assert.equal(await page.evaluate(() => document.body.innerText.includes('Development access token')), false);
+  await submit({ email: 'participant@example.test', password: 'wrong-password' }, 'Sign in');
+  await see('Check your email and password');
+  await submit({ email: 'operator@example.test', password: operator }, 'Sign in');
   await see('could not open a participant account');
   await press('Use another account');
-  await submit({ password: primary }, 'Sign in');
+  await submit({ email: 'participant@example.test', password: primary }, 'Sign in');
   await see('What are you working toward?');
-  await submit({ name: 'Synthetic Participant', goal: 'Get stronger', experience: 'Beginner' }, 'Continue');
-  await see('How will you train?');
-  await page.evaluate(() => {
-    document.querySelector('input[name=equipment][value=Dumbbells]').checked = true;
-    document.querySelector('input[name=weekdays][value=Mon]').checked = true;
-  });
-  await submit({ minutes: '45' }, 'Continue');
-  await see('Which muscles matter most?');
-  await press('Continue');
-  await see('Set a starting target');
-  await submit({ calories: '2000', units: 'kg' }, 'Finish setup');
+  await finishSetup('Synthetic Participant');
   await see('Ready to train?');
-  await see('Synced');
 
   await pageRoute('#training', 'Create a program');
   await press('Dumbbell full body');
@@ -236,7 +290,7 @@ try {
   await see('sleep 7.5 h');
   await see('Synced');
   await pageRoute('#export', 'Prepare a private export');
-  await press('Prepare export');
+  await submit({ password: primary }, 'Prepare export');
   await see('Download JSON page 1');
 
   await page.send('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 1, mobile: false });
@@ -246,20 +300,27 @@ try {
   assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), 'dark');
 
   await page.send('Page.reload');
-  await see('Development access token');
-  await submit({ password: primary }, 'Sign in');
+  await see('Welcome back');
+  await submit({ email: 'participant@example.test', password: primary }, 'Sign in');
   await see('Export account data');
   await pageRoute('#settings', 'Your profile');
   assert.equal(await page.evaluate(() => document.querySelector('input[name=name]')?.value), 'Synthetic Participant');
   await press('Sign out');
-  await see('Development access token');
-  await submit({ password: secondary }, 'Sign in');
+  await see('Welcome back');
+  await press('Continue with Google');
+  await see('The Google sign-in window closed');
+  await press('Continue with Google');
   await see('What are you working toward?');
   assert.equal(await page.evaluate(() => document.querySelector('input[name=name]')?.value), '');
+  await finishSetup('Synthetic Google Participant');
+  await pageRoute('#export', 'Prepare a private export');
+  assert.equal(await page.evaluate(() => Boolean(document.querySelector('input[name=password]'))), false);
+  await press('Confirm with Google');
+  await see('Download JSON page 1');
   assert.deepEqual(page.exceptions, []);
   console.log('Participant browser check passed: sign-in, role denial, setup, training, nutrition, library, recipes, groceries, check-in, weight, archive, export, narrow dark layout, reload and account isolation.');
 } finally {
   socket?.close();
-  await Promise.all(children.map(stop));
+  await Promise.all([dev?.close(), ...children.map(stop)]);
   await rm(scratch, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
 }

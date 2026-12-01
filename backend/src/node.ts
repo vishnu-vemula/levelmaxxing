@@ -1,5 +1,5 @@
 import {createCloudApp, readCloudConfig} from './cloud.ts';
-import {createLocalApp} from './local.ts';
+import {createLocalApp, createLocalFirebaseApp} from './local.ts';
 import {createNodeServer} from './platform/node-http.ts';
 import type {AppDependencies} from './app.ts';
 
@@ -21,7 +21,12 @@ function handler() {
     ...readCloudConfig(name => env[name], 'node'),
     log,
   });
-  throw new Error('Set LEVELMAXING_MODE to local or cloud.');
+  if (env.LEVELMAXING_MODE === 'local-firebase') return createLocalFirebaseApp({
+    firebaseProjectId: env.FIREBASE_PROJECT_ID ?? '',
+    ...(origin === undefined ? {} : {allowedOrigin: origin}),
+    log,
+  });
+  throw new Error('Set LEVELMAXING_MODE to local, local-firebase or cloud.');
 }
 
 const server = createNodeServer(handler(), port);

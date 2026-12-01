@@ -4,30 +4,32 @@ Use the same participant account on the web and mobile. The app covers profile s
 
 ## Local development on Windows
 
-From the repository root:
+Copy `.env.example` to `.env.local` in this directory and supply the public configuration for your Firebase web app. In Firebase Authentication, enable Email/Password and Google and authorize `localhost`.
+
+From the repository root, start the loopback API using the same Firebase project ID:
 
 ```powershell
 pnpm install --frozen-lockfile
-pnpm dev:setup
-$env:LEVELMAXING_ALLOWED_ORIGIN = 'http://127.0.0.1:5174'
-pnpm dev:api
+$env:LEVELMAXING_MODE = 'local-firebase'
+$env:FIREBASE_PROJECT_ID = 'your-firebase-project-id'
+$env:LEVELMAXING_ALLOWED_ORIGIN = 'http://localhost:5174'
+node backend/src/node.ts
 ```
 
 In a second PowerShell window:
 
 ```powershell
-$env:VITE_LEVELMAXING_AUTH_MODE = 'local'
 pnpm dev:web
 ```
 
-Open [Levelmaxing](http://127.0.0.1:5174) and enter the value of `LEVELMAXING_LOCAL_TOKEN` from the ignored `.local/access.env` file. Use fictional data. This mode is limited to a loopback Vite development server. The local API keeps its data in memory. Restarting it creates a new dataset, and the browser may ask you to review queued changes or reconnect the weight log.
+Open [Levelmaxing](http://localhost:5174) and sign in with email and password or Google. Use fictional data. The loopback API checks Firebase identity and keeps workspace data in memory for the lifetime of the process. Restarting it creates a new dataset, and the browser may ask you to review queued changes or reconnect the weight log.
 
 ## Hosting
 
 1. Copy `.env.example` to `.env.production.local` here. Set the public configuration for the Firebase web app in the same Firebase project as the phone and API. Leave `VITE_FIREBASE_AUTH_DOMAIN` unset to use the project's default auth domain.
-2. Enable Firebase Email/Password and configure its reset handler and authorized domains. The existing [Firebase identity setup](../docs/engineering/firebase-identity.md) supplies the approved path for the `role: authenticated` claim and Supabase account binding. Creating a Firebase user and successfully binding a Levelmaxing participant account are separate steps.
+2. Enable Firebase Email/Password and Google. Configure the password reset handler and authorize the participant web domain. The existing [Firebase identity setup](../docs/engineering/firebase-identity.md) supplies the approved path for the `role: authenticated` claim and Supabase account binding.
 3. Run `pnpm build:web` and serve `web/dist` at the root of a dedicated HTTPS origin with HSTS. Serve the operator console on its own origin. Forward same-origin `/api/*` requests before serving static assets, strip the `/api` prefix, and preserve the request method, authorization and body. Set the backend's allowed origin to the exact participant web origin when forwarding `Origin`. For Supabase Edge ingress, the proxy supplies the public gateway `apikey` if required and forwards the caller's Firebase bearer. Keep server-only keys outside the build environment.
-4. Disable caching of `/api/*` responses and keep auth headers, request bodies, and private records out of proxy and monitoring logs. Use a Content Security Policy that restricts scripts and assets to this app, disallows framing and plugins, and allows connections only to this origin and the configured Firebase Auth endpoints. Verify sign-in, account creation, password recovery, export reauthentication and ingress on an approved staging account.
+4. Disable caching of `/api/*` responses and keep auth headers, request bodies, and private records out of proxy and monitoring logs. Use a Content Security Policy that restricts scripts and assets to this app, disallows embedding the app and allows the configured Firebase Auth endpoints and helper iframe. Verify both sign-in methods, account creation, password recovery, export reauthentication and ingress on approved staging accounts.
 
 ## Offline and sync behavior
 
@@ -39,6 +41,6 @@ An open session accepts offline edits and resumes sync on reconnect, focus or a 
 
 ## Verification
 
-Run `pnpm check`, `pnpm build:web`, and `pnpm test:web:browser` from the root. The browser command uses isolated local credentials and free ports 4321 and 5174. On Windows it selects installed Chrome by default. Set `CHROME_BIN` to a different Chromium executable if needed.
+Run `pnpm check`, `pnpm build:web`, and `pnpm test:web:browser` from the root. The browser command injects a fixture identity adapter and uses free ports 4321 and 5174. On Windows it selects installed Chrome by default. Set `CHROME_BIN` to a different Chromium executable if needed.
 
 The web app uses the currently supported participant endpoints. AI coaching, catalog-backed barcode lookup, OCR, camera capture, retailer data, account deletion, billing and native integrations still require the corresponding backend services or release work. See the [delivery ledger](../docs/engineering/delivery-status.md).

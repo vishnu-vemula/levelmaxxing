@@ -10,6 +10,8 @@ type Position = { kind: 'account'; cursor: string | null } |
 type Download = { filename: string; body: string; index: number; next: Position | null };
 
 export function ExportData({ account }: { account: Account }) {
+  const confirmation = account.confirm;
+  const confirmationText = confirmation?.method === 'google' ? 'Confirm with Google' : 'Confirm your password';
   const [download, setDownload] = useState<Download>();
   const [mustConfirm, setMustConfirm] = useState(Boolean(account.confirm));
   const [retrieved, setRetrieved] = useState(false);
@@ -23,8 +25,11 @@ export function ExportData({ account }: { account: Account }) {
     const controller = new AbortController();
     request.current = controller;
     const { signal } = controller;
-    if (account.confirm && mustConfirm) {
-      try { await account.confirm(password); }
+    if (confirmation && mustConfirm) {
+      try {
+        if (confirmation.method === 'google') await confirmation.run();
+        else await confirmation.run(password);
+      }
       catch (error) { throw new Error(authError(error)); }
     }
     signal.throwIfAborted();
@@ -48,7 +53,7 @@ export function ExportData({ account }: { account: Account }) {
     } catch (error) {
       if (error instanceof ApiFailure && error.code === 'recent_authentication_required') {
         setMustConfirm(true);
-        throw new Error('Confirm your password again to continue with this export.');
+        throw new Error(confirmationText + ' again to continue with this export.');
       }
       if (error instanceof ApiFailure && ['route_not_found', 'history_unavailable'].includes(error.code)) {
         throw new Error('This server does not support this export page. Previously downloaded pages remain available.');
@@ -75,13 +80,12 @@ export function ExportData({ account }: { account: Account }) {
         <Button onClick={() => { downloadFile(download.body, download.filename); setRetrieved(true); }}>Download JSON page {download.index}</Button>
         {retrieved && <Notice>{download.next ? 'Download requested. Open the next page when you have saved this file.' : 'This is the final export page.'}</Notice>}
       </div>}
-      {(!download || download.next) && <SubmitForm label={download ? 'Load next page' : 'Prepare export'} success="" disabled={Boolean(download && !retrieved)}
+      {(!download || download.next) && <SubmitForm label={mustConfirm && confirmation?.method === 'google' ? confirmationText :
+        download ? 'Load next page' : 'Prepare export'} success="" disabled={Boolean(download && !retrieved)}
         key={(download?.index ?? 0) + ':' + mustConfirm} onSave={data => page(download?.next ?? { kind: 'account', cursor: null },
           (download?.index ?? 0) + 1, String(data.get('password') ?? ''))}>
-        {mustConfirm && account.confirm && <>
-          {download && <Notice>Confirm your password again to continue this export.</Notice>}
-          <label>Confirm your password<input type="password" name="password" autoComplete="current-password" autoFocus={Boolean(download)} required /></label>
-        </>}
+        {mustConfirm && confirmation?.method === 'password' &&
+          <label>{confirmationText}<input type="password" name="password" autoComplete="current-password" autoFocus={Boolean(download)} required /></label>}
       </SubmitForm>}
       {download && <Button secondary onClick={close}>Close export</Button>}
     </Panel>

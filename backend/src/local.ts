@@ -1,6 +1,6 @@
 import {createHash, randomBytes, timingSafeEqual} from 'node:crypto';
 import {createApp, type AppDependencies} from './app.ts';
-import type {AccountIdentity} from './features/access/index.ts';
+import {createFirebaseTokenVerifier, type AccountIdentity} from './features/access/index.ts';
 import {createCursorCodec, createMemorySyncStore} from './features/sync/index.ts';
 import {createMemoryWorkspaceStore} from './features/workspace/index.ts';
 
@@ -9,12 +9,14 @@ const secondary = 'b4670b4f-55b6-4116-a87e-9cca3d60952e';
 const operator = 'babf4584-b528-4080-8119-e9aea5cad647';
 const tokenPattern = /^[A-Za-z0-9._~+/-]{32,256}$/;
 
-type LocalConfig = {
+type LocalOptions = {
+  allowedOrigin?: string;
+  log?: AppDependencies['log'];
+};
+type LocalConfig = LocalOptions & {
   participantToken: string;
   secondParticipantToken?: string;
   operatorToken?: string;
-  allowedOrigin?: string;
-  log?: AppDependencies['log'];
 };
 const hash = (value: string) => createHash('sha256').update(value).digest();
 
@@ -32,13 +34,32 @@ export function createLocalApp(config: LocalConfig) {
     throw new Error('Supply distinct local bearer tokens of at least 32 characters.');
   }
   const identities = credentials.map(({token, actor}) => ({digest: hash(token), actor}));
+  return createMemoryApp(config, async token => {
+    const digest = hash(token);
+    const identity = identities.find(candidate => timingSafeEqual(candidate.digest, digest))?.actor;
+    return identity && {...identity, authenticatedAt: Math.floor(Date.now() / 1_000)};
+  });
+}
+
+export function createLocalFirebaseApp(config: LocalOptions & {firebaseProjectId: string; fetchKeys?: typeof fetch}) {
+  const verify = createFirebaseTokenVerifier(config.firebaseProjectId, config.fetchKeys ?? fetch, {requireAuthenticatedRole: false});
+  return createMemoryApp(config, async (token, signal) => {
+    const verified = await verify(token, signal);
+    if (!verified || (verified.provider !== 'password' && verified.provider !== 'google.com')) return;
+    // Namespace the stable UUID to this local store and Firebase project.
+    const digest = hash(JSON.stringify(['levelmaxing-local-firebase', config.firebaseProjectId, verified.uid]));
+    digest[6] = (digest[6]! & 0x0f) | 0x80;
+    digest[8] = (digest[8]! & 0x3f) | 0x80;
+    const hex = digest.subarray(0, 16).toString('hex');
+    const accountId = [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+    return {accountId, role: 'participant', assurance: verified.assurance, authenticatedAt: verified.authenticatedAt};
+  });
+}
+
+function createMemoryApp(config: LocalOptions, verifyIdentity: AppDependencies['verifyIdentity']) {
   const workspaceStore = createMemoryWorkspaceStore();
   return createApp({
-    verifyIdentity: async token => {
-      const digest = hash(token);
-      const identity = identities.find(candidate => timingSafeEqual(candidate.digest, digest))?.actor;
-      return identity && {...identity, authenticatedAt: Math.floor(Date.now() / 1_000)};
-    },
+    verifyIdentity,
     syncStore: createMemorySyncStore(),
     workspaceStore,
     historyStore: workspaceStore,

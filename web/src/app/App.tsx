@@ -33,6 +33,6 @@ export function App() {
   return <ErrorBoundary>
     {config ? <Session config={config}>{(account, signOut) => <AccountApp key={account.scope} account={account} signOut={signOut} />}</Session> :
       <main className="setup-card"><Brand /><h1>Connect Levelmaxing</h1>
-        <Notice error>Configure Firebase for this web app, or start the local development server with development access enabled.</Notice></main>}
+        <Notice error>Configure Firebase for this web app to enable sign-in.</Notice></main>}
   </ErrorBoundary>;
 }

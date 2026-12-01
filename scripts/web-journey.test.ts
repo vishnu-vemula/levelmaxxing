@@ -15,9 +15,10 @@ import { createProgressStore } from '../web/src/features/progress/store.ts';
 import { readConfig } from '../web/src/platform/config.ts';
 
 const measure = { grams: 80_125, measuredOn: '2026-11-28' };
-const local = readConfig({ DEV: true, VITE_LEVELMAXING_AUTH_MODE: 'local' }, new URL('http://127.0.0.1:5174/'));
-const deployed = readConfig({ VITE_FIREBASE_API_KEY: 'fixture', VITE_FIREBASE_PROJECT_ID: 'fixture-project',
-  VITE_FIREBASE_APP_ID: 'fixture-app' }, new URL('https://participant.example/'));
+const firebaseSettings = { VITE_FIREBASE_API_KEY: 'fixture', VITE_FIREBASE_PROJECT_ID: 'fixture-project',
+  VITE_FIREBASE_APP_ID: 'fixture-app' };
+const local = readConfig({ ...firebaseSettings, DEV: true }, new URL('http://127.0.0.1:5174/'));
+const deployed = readConfig(firebaseSettings, new URL('https://participant.example/'));
 const id = () => crypto.randomUUID();
 const secret = () => randomBytes(32).toString('hex');
 
@@ -45,9 +46,10 @@ function syntheticApi() {
 }
 const credentials = (value: string) => ({ token: async () => value });
 
-test('Web origin rules and device-only development access fail closed', () => {
-  assert.throws(() => readConfig({ VITE_LEVELMAXING_AUTH_MODE: 'local' }, new URL('https://participant.example/')));
-  assert.throws(() => readConfig({ DEV: true, VITE_LEVELMAXING_AUTH_MODE: 'local' }, new URL('https://participant.example/')));
+test('Web requires Firebase and confines plain HTTP to loopback development', () => {
+  assert.throws(() => readConfig({ DEV: true, VITE_LEVELMAXING_AUTH_MODE: 'local' }, new URL('http://127.0.0.1:5174/')), /Firebase/);
+  assert.deepEqual(readConfig({ ...firebaseSettings, DEV: true, VITE_LEVELMAXING_AUTH_MODE: 'local' },
+    new URL('http://127.0.0.1:5174/')), local);
   assert.throws(() => readConfig({ VITE_FIREBASE_API_KEY: 'key', VITE_FIREBASE_PROJECT_ID: 'project',
     VITE_FIREBASE_APP_ID: 'app' }, new URL('http://participant.example/')), /HTTPS/);
   assert.equal(deployed.apiBase, 'https://participant.example/api/');

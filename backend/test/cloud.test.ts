@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {operationId, parseProblemDetails, parsePullResponse, type PushRequest} from '@levelmaxing/contracts';
+import {operationId, parseProblemDetails, parsePullResponse, parseSessionResponse, type PushRequest} from '@levelmaxing/contracts';
 import {exportJWK, generateKeyPair, SignJWT, type JWTPayload} from 'jose';
 import {createCloudApp} from '../src/cloud.ts';
+import {createLocalFirebaseApp} from '../src/local.ts';
 
 const supabaseUrl = 'https://sandbox.supabase.example';
 const publishableKey = 'sb_publishable_fixture';
@@ -66,6 +67,46 @@ async function problem(response: Response, status: number, code: string) {
   assert.equal(response.status, status);
   assert.equal(parseProblemDetails(await response.json())?.code, code);
 }
+
+test('loopback Firebase trusts signed password and Google identities and scopes them by UID', async () => {
+  const app = createLocalFirebaseApp({
+    firebaseProjectId,
+    fetchKeys: (url, init) => {
+      assert.equal(String(url), secureTokenKeys);
+      assert.equal(new Headers(init?.headers).has('authorization'), false);
+      return jwks();
+    },
+  });
+  const send = (path: string, jwt: string) => app(new Request('http://localhost:4000' + path, {
+    headers: {authorization: 'Bearer ' + jwt},
+  }));
+  const password = await token({role: undefined});
+  const google = await token({role: undefined, firebase: {sign_in_provider: 'google.com'}});
+  async function session(jwt: string) {
+    const response = await send('/v1/session', jwt);
+    assert.equal(response.status, 200);
+    const result = parseSessionResponse(await response.json());
+    assert.ok(result);
+    return result.accountId;
+  }
+  assert.equal(await session(password), await session(google));
+  assert.notEqual(await session(google), await session(await token({sub: 'another-uid'})));
+  await problem(await send('/v1/admin/access', await token({role: 'operator',
+    firebase: {sign_in_provider: 'google.com', sign_in_second_factor: 'totp'}})), 403, 'operator_step_up_required');
+  const invalid = await Promise.all([
+    token({aud: 'another-firebase-project'}),
+    token({exp: Math.floor(Date.now() / 1_000) - 10}),
+    token({firebase: {sign_in_provider: 'github.com'}}),
+    token({}, (await generateKeyPair('RS256')).privateKey),
+  ]);
+  for (const credential of [...invalid, 'development-credential']) {
+    await problem(await send('/v1/session', credential), 401, 'unauthenticated');
+  }
+  assert.equal((await send('/v1/account/export', google)).status, 200);
+  const staleGoogle = await token({auth_time: Math.floor(Date.now() / 1_000) - 301,
+    role: undefined, firebase: {sign_in_provider: 'google.com'}});
+  await problem(await send('/v1/account/export', staleGoogle), 403, 'recent_authentication_required');
+});
 
 test('opaque Firebase UID resolves to the existing account UUID and the same JWT scopes each sync RPC', async () => {
   const jwt = await token();

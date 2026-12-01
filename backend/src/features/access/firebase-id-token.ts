@@ -10,6 +10,7 @@ const maxKeySetBytes = 64 * 1024;
 
 type VerifiedFirebaseIdentity = {
   uid: string;
+  provider: string;
   assurance: AccountIdentity['assurance'];
   authenticatedAt: number;
 };
@@ -25,10 +26,12 @@ function invalidCredential(error: unknown): boolean {
     error instanceof errors.JWKSNoMatchingKey;
 }
 
-export function createFirebaseTokenVerifier(projectId: string, fetchKeys: typeof fetch) {
+export function createFirebaseTokenVerifier(projectId: string, fetchKeys: typeof fetch, {requireAuthenticatedRole = true} = {}) {
   if (!projectIdPattern.test(projectId)) throw new Error('Set a valid FIREBASE_PROJECT_ID.');
   const issuer = 'https://securetoken.google.com/' + projectId;
   let upstreamExpiresAt = 0;
+  const requiredClaims = ['sub', 'iat', 'exp', 'auth_time', 'firebase'];
+  if (requireAuthenticatedRole) requiredClaims.push('role');
   const keys = createRemoteJWKSet(secureTokenKeys, {
     [customFetch]: async (input, init) => {
       const response = await fetchKeys(input, {...init, redirect: 'error'});
@@ -81,7 +84,7 @@ export function createFirebaseTokenVerifier(projectId: string, fetchKeys: typeof
         algorithms: ['RS256'],
         audience: projectId,
         issuer,
-        requiredClaims: ['sub', 'iat', 'exp', 'auth_time', 'firebase', 'role'],
+        requiredClaims,
         maxTokenAge: '1h',
       });
       if (signal.aborted) throw unavailable();
@@ -92,12 +95,12 @@ export function createFirebaseTokenVerifier(projectId: string, fetchKeys: typeof
       if (!firebase || firebase.tenant !== undefined ||
           typeof provider !== 'string' || provider.length === 0 || provider === 'anonymous' || provider === 'custom' ||
           typeof uid !== 'string' || uid.length === 0 || [...uid].length > 128 || uid.includes('\u0000') ||
-          aud !== projectId || payload.role !== 'authenticated' ||
+          aud !== projectId || (requireAuthenticatedRole && payload.role !== 'authenticated') ||
           typeof authenticatedAt !== 'number' || !Number.isSafeInteger(authenticatedAt) || authenticatedAt <= 0 ||
           typeof issuedAt !== 'number' || !Number.isSafeInteger(issuedAt) || issuedAt <= 0 || issuedAt > now ||
           typeof expiresAt !== 'number' || !Number.isSafeInteger(expiresAt) || expiresAt <= issuedAt ||
           authenticatedAt > issuedAt) return;
-      return {uid, authenticatedAt, assurance: firebase.sign_in_second_factor === 'totp' ? 'aal2' : 'aal1'};
+      return {uid, provider, authenticatedAt, assurance: firebase.sign_in_second_factor === 'totp' ? 'aal2' : 'aal1'};
     } catch (error) {
       if (invalidCredential(error)) return;
       throw unavailable();

@@ -8,6 +8,7 @@ export type { Account } from './account.ts';
 export type Identity = {
   observe(listener: (credential: Credential | null) => void): () => void;
   authenticate(email: string, password: string, create: boolean): Promise<void>;
+  authenticateWithGoogle(): Promise<void>;
   reset(email: string): Promise<void>;
   signOut(): Promise<void>;
 };
@@ -18,6 +19,15 @@ export const authError = (error: unknown) => {
     case 'auth/weak-password': return 'Choose a stronger password.';
     case 'auth/too-many-requests': return 'Too many attempts. Try again later.';
     case 'auth/network-request-failed': return 'Could not reach the sign-in service. Check your connection.';
+    case 'auth/popup-blocked': return 'Allow pop-ups for Levelmaxing and try again.';
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request': return 'The Google sign-in window closed. Try again when you’re ready.';
+    case 'auth/unauthorized-domain': return 'Google sign-in is unavailable on this address.';
+    case 'auth/configuration-not-found':
+    case 'auth/app-not-authorized': return 'Firebase Authentication is unavailable for this app. Check its Firebase project settings.';
+    case 'auth/operation-not-allowed': return 'This sign-in method is currently unavailable.';
+    case 'auth/account-exists-with-different-credential': return 'This email already has an account. Try signing in with your email and password.';
+    case 'auth/user-mismatch': return 'Choose the Google account you used to sign in.';
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
     case 'auth/user-not-found':
@@ -42,11 +52,10 @@ export function Session({ config, children }: {
     activeBind.current?.abort();
     setCredential(next);
   }, []);
-  const [access, setAccess] = useState<Access>({ kind: config.identity.kind === 'local' ? 'signed-out' : 'checking' });
+  const [access, setAccess] = useState<Access>({ kind: 'checking' });
   const [attempt, setAttempt] = useState(0);
   const [startupFailure, setStartupFailure] = useState(false);
   useEffect(() => {
-    if (config.identity.kind === 'local') return;
     const options = config.identity;
     let alive = true;
     let unsubscribe: (() => void) | undefined;
@@ -109,59 +118,67 @@ export function Session({ config, children }: {
           access.kind === 'blocked' ? <><h1>Could not open account</h1><Notice error>{access.text}</Notice>
             <div className="actions"><Button onClick={() => setAttempt(value => value + 1)}>Retry connection</Button>
               <Button secondary onClick={() => void signOut().catch(() => setAccess({ kind: 'blocked', text: 'Sign-out could not finish. Try again.' }))}>Use another account</Button></div></> :
-          <SignIn identity={identity} local={config.identity.kind === 'local'} setCredential={changeCredential} />}
+          identity && <SignIn identity={identity} />}
       </div>
     </section>
   </main>;
 }
 
-function SignIn({ identity, local, setCredential }: {
-  identity?: Identity; local: boolean; setCredential(credential: Credential): void;
-}) {
+function SignIn({ identity }: { identity: Identity }) {
   const [mode, setMode] = useState<'signin' | 'create' | 'reset'>('signin');
   const [email, setEmail] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'email' | 'google' | null>(null);
+  const pending = useRef(false);
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>();
+
+  async function run(method: 'email' | 'google', action: () => Promise<void>) {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(method);
+    setNotice(undefined);
+    try { await action(); }
+    catch (error) { setNotice({ text: authError(error), error: true }); }
+    finally {
+      pending.current = false;
+      setBusy(null);
+    }
+  }
+
   return <>
     <h1>{mode === 'create' ? 'Create an account' : mode === 'reset' ? 'Reset your password' : 'Welcome back'}</h1>
-    <p>{local ? 'Enter a local participant credential to open your test account.' : mode === 'signin' ? 'Sign in to your Levelmaxing account.' :
-      mode === 'reset' ? 'We’ll send you a link to set a new password.' : 'Use the same account on the web and mobile.'}</p>
-    <form className="stack" key={mode} onSubmit={async event => {
+    <p>{mode === 'signin' ? 'Sign in to your Levelmaxing account.' :
+      mode === 'reset' ? "We'll send you a link to set a new password." : 'Use the same account on the web and mobile.'}</p>
+    <form className="stack" key={mode} onSubmit={event => {
       event.preventDefault();
-      if (busy) return;
       const data = new FormData(event.currentTarget);
+      const submittedEmail = String(data.get('email') ?? '').trim();
       const password = String(data.get('password') ?? '');
-      setBusy(true);
-      setNotice(undefined);
-      try {
-        if (local) {
-          const token = password.trim();
-          if (!/^[A-Za-z0-9._~+/-]{32,256}$/.test(token)) throw new Error('Invalid development credential.');
-          setCredential({ token: async () => token });
-        } else if (mode === 'reset') {
-          try { await identity!.reset(email.trim()); }
+      void run('email', async () => {
+        if (mode === 'reset') {
+          try { await identity.reset(submittedEmail); }
           catch (error) {
             if (!(typeof error === 'object' && error && 'code' in error && error.code === 'auth/user-not-found')) throw error;
           }
           setNotice({ text: 'A reset link will be sent if an account exists for this email.' });
         } else {
-          await identity!.authenticate(email.trim(), password, mode === 'create');
+          await identity.authenticate(submittedEmail, password, mode === 'create');
         }
-      } catch (error) {
-        setNotice({ text: local ? 'Enter a valid local participant credential.' : authError(error), error: true });
-      } finally { setBusy(false); }
+      });
     }}>
-      {!local && <label>Email<input type="email" name="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} required /></label>}
-      {mode !== 'reset' && <label>{local ? 'Development access token' : 'Password'}
-        <input name="password" type="password" autoComplete={local ? 'off' : mode === 'create' ? 'new-password' : 'current-password'}
+      <label>Email<input type="email" name="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} required /></label>
+      {mode !== 'reset' && <label>Password
+        <input name="password" type="password" autoComplete={mode === 'create' ? 'new-password' : 'current-password'}
           minLength={mode === 'create' ? 6 : undefined} required /></label>}
-      <Button type="submit" disabled={busy || (!local && !identity)}>{busy ? 'Please wait…' : mode === 'reset' ? 'Send reset link' : mode === 'create' ? 'Create account' : 'Sign in'}</Button>
+      <Button type="submit" disabled={busy !== null}>{busy === 'email' ? 'Please wait.' : mode === 'reset' ? 'Send reset link' : mode === 'create' ? 'Create account' : 'Sign in'}</Button>
     </form>
+    {mode === 'signin' && <Button secondary disabled={busy !== null} onClick={() => void run('google', () => identity.authenticateWithGoogle())}>
+      {busy === 'google' ? 'Connecting to Google…' : 'Continue with Google'}
+    </Button>}
     {notice && <Notice error={notice.error}>{notice.text}</Notice>}
-    {!local && <div className="actions">
-      {(mode === 'create' || mode === 'reset') && <Button secondary disabled={busy} onClick={() => { setNotice(undefined); setMode('signin'); }}>Back to sign in</Button>}
-      {mode === 'signin' && <><Button secondary disabled={busy} onClick={() => { setNotice(undefined); setMode('create'); }}>Create account</Button>
-        <Button secondary disabled={busy} onClick={() => { setNotice(undefined); setMode('reset'); }}>Forgot password?</Button></>}
-    </div>}
+    <div className="actions">
+      {(mode === 'create' || mode === 'reset') && <Button secondary disabled={busy !== null} onClick={() => { setNotice(undefined); setMode('signin'); }}>Back to sign in</Button>}
+      {mode === 'signin' && <><Button secondary disabled={busy !== null} onClick={() => { setNotice(undefined); setMode('create'); }}>Create account</Button>
+        <Button secondary disabled={busy !== null} onClick={() => { setNotice(undefined); setMode('reset'); }}>Forgot password?</Button></>}
+    </div>
   </>;
 }
