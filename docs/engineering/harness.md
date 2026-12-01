@@ -17,6 +17,8 @@ Start with a frozen install. Run checks using the repository scripts, in this or
 
 ## Add a slice
 
+For GitHub Actions, the required merge check, candidate configuration and artifact verification, see the [delivery workflow](ci-delivery.md).
+
 1. Name the F and S IDs in the delivery ledger, write the exact user-visible behavior and list affected contracts, persisted formats, test environments and privacy boundaries.
 2. Pick a discriminating negative case before coding. For sync, preserve same request bytes after equivocal transport failure. Test sequence gaps, another account, bounded pulling and recovery from stale context. For adapters, test cancellation, unavailable provider, duplicate delivery and changed payload.
 3. Keep SDK operations at the edge. Unit-test a feature with injected clock, storage and IO as relevant. Use real loopback HTTP for routes and a browser or device interaction when the UI is the user's entry point.

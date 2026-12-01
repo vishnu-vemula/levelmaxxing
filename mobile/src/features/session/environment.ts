@@ -1,3 +1,6 @@
+// Metro supplies this constant in native bundles. config parsing also runs in Node build checks.
+declare const __DEV__: boolean;
+
 export type AuthEnvironment = {
   mode: 'cloud';
   api: string;

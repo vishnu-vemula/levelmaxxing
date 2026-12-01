@@ -1,0 +1,280 @@
+name: Levelmaxing delivery
+
+on:
+  pull_request:
+    branches: [main]
+  merge_group:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      owner_configuration:
+        description: Build with the owner's public Firebase and API configuration
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: levelmaxing-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  regression:
+    name: Contracts, API and client regressions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - &checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          # The repository tracks AppleDouble metadata beside source and native assets.
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !**/._*
+      - &workspace
+        uses: ./.github/actions/workspace
+      - run: pnpm check
+      - name: Parse SQL and PL/pgSQL drafts
+        run: |
+          python3 -m venv "$RUNNER_TEMP/sql"
+          "$RUNNER_TEMP/sql/bin/pip" install pglast==7.24
+          "$RUNNER_TEMP/sql/bin/python" scripts/check-sql-drafts.py
+      - name: Lint GitHub Actions
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          "$(go env GOPATH)/bin/actionlint"
+
+  edge:
+    name: Pack and exercise the Edge API
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2
+        with:
+          deno-version: v2.5.6
+      - run: bash scripts/ci/edge-smoke.sh
+      - &upload
+        name: Store this job's verified files
+        if: &main ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: part-${{ github.job }}
+          path: candidate/*
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+          overwrite: true
+
+  web:
+    name: Participant and operator browsers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - *workspace
+      - run: pnpm test:web:browser
+      - run: pnpm test:operator
+      - &configure
+        name: Validate public build configuration
+        env:
+          OWNER_CONFIGURATION: ${{ inputs.owner_configuration && 'true' || 'false' }}
+          VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+          APP_PUBLIC_API_URL: ${{ vars.APP_PUBLIC_API_URL }}
+          APP_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.APP_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          APP_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.APP_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
+        run: node scripts/ci/public-config.ts
+      - run: pnpm build:web && pnpm build:admin
+      - name: Open both built bundles over HTTPS
+        run: python3 scripts/ci/built-web.py
+      - run: |
+          mkdir candidate
+          tar -czf candidate/participant-web.tgz -C web/dist .
+          tar -czf candidate/operator-web.tgz -C backend/admin/dist .
+      - *upload
+
+  bundles:
+    name: Android and iOS JavaScript bundles
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - *workspace
+      - *configure
+      - run: |
+          mkdir -p mobile/dist candidate
+          pnpm bundle:mobile
+          test -s mobile/dist/index.android.bundle
+          test -s mobile/dist/index.ios.bundle
+          tar -czf candidate/mobile-js.tgz -C mobile/dist .
+      - *upload
+
+  android:
+    name: Android embedded APK and emulator
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - *checkout
+      - *workspace
+      - &java
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - &gradle
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+      - *configure
+      - run: |
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.1.12297006' 'cmake;3.22.1'
+          bash mobile/android/gradlew -p mobile/android :app:assembleDebug -PreactNativeArchitectures=arm64-v8a,x86_64 --max-workers=2
+          mkdir candidate
+          cp mobile/android/app/build/outputs/apk/debug/app-debug.apk candidate/react-native-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify candidate/react-native-debug.apk
+          unzip -p candidate/react-native-debug.apk assets/index.android.bundle > "$RUNNER_TEMP/embedded.bundle"
+          test -s "$RUNNER_TEMP/embedded.bundle"
+      - name: Enable hosted runner KVM
+        run: sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash scripts/ci/android-launch.sh
+      - *upload
+
+  android_release:
+    name: Unsigned Android release bundle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - *checkout
+      - *workspace
+      - *java
+      - *gradle
+      - *configure
+      - run: |
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.1.12297006' 'cmake;3.22.1'
+          bash mobile/android/gradlew -p mobile/android :app:bundleRelease --max-workers=2
+          mkdir candidate
+          cp mobile/android/app/build/outputs/bundle/release/app-release.aab candidate/react-native-unsigned.aab
+          unzip -tq candidate/react-native-unsigned.aab
+          unzip -p candidate/react-native-unsigned.aab base/assets/index.android.bundle > "$RUNNER_TEMP/release.bundle"
+          test -s "$RUNNER_TEMP/release.bundle"
+      - *upload
+
+  kotlin:
+    name: Kotlin APK and backend protocol journey
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *workspace
+      - *java
+      - *gradle
+      - run: |
+          sdkmanager 'platforms;android-36'
+          bash mobile/kotlin/gradlew -p mobile/kotlin :app:testDebugUnitTest :app:assembleDebug
+          test -s mobile/kotlin/app/build/test-results/testDebugUnitTest/TEST-org.levelmaxing.kotlin.WorkspaceJourneyTest.xml
+          mkdir candidate
+          cp mobile/kotlin/app/build/outputs/apk/debug/app-debug.apk candidate/kotlin-debug.apk
+      - *upload
+
+  flutter:
+    name: Flutter widgets and Android APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - *checkout
+      - *java
+      - *gradle
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: 3.47.0
+          channel: stable
+      - run: |
+          sdkmanager 'platforms;android-36'
+          chmod +x mobile/flutter/android/gradlew
+          cd mobile/flutter
+          flutter pub get
+          flutter analyze --no-pub
+          flutter test --no-pub
+          flutter build apk --debug --no-pub
+          mkdir ../../candidate
+          cp build/app/outputs/flutter-apk/app-debug.apk ../../candidate/flutter-debug.apk
+      - *upload
+
+  watch:
+    name: Watch model and unsigned simulator build
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - run: |
+          swift test --package-path mobile/watch
+          xcodebuild -project mobile/watch/LevelmaxingWatch.xcodeproj -scheme LevelmaxingWatch \
+            -configuration Debug -destination 'generic/platform=watchOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/watch" -disableAutomaticPackageResolution CODE_SIGNING_ALLOWED=NO build
+          mkdir candidate
+          tar -czf candidate/watch-simulator.tgz -C "$RUNNER_TEMP/watch/Build/Products/Debug-watchsimulator" LevelmaxingWatch.app
+      - *upload
+
+  required:
+    name: Levelmaxing required checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    needs: [regression, edge, web, bundles, android, android_release, kotlin, flutter, watch]
+    if: ${{ always() }}
+    steps:
+      - name: Require success from every dependency
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$RESULTS"
+
+  candidate:
+    name: Deliver verified candidate
+    needs: required
+    if: *main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: part-*
+          path: parts
+      - name: Collect the exact outputs from this run
+        env:
+          MODE: ${{ inputs.owner_configuration && 'owner' || 'fixture' }}
+        run: |
+          mkdir delivery
+          files=(edge/edge-api.tgz web/participant-web.tgz web/operator-web.tgz bundles/mobile-js.tgz
+                 android/react-native-debug.apk android_release/react-native-unsigned.aab
+                 kotlin/kotlin-debug.apk flutter/flutter-debug.apk watch/watch-simulator.tgz)
+          for file in "${files[@]}"; do
+            test -s "parts/part-$file"
+            cp "parts/part-$file" delivery/
+          done
+          cd delivery
+          jq -n --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
+            --arg config "$MODE" '{commit:$commit,run:$run,attempt:$attempt,publicConfiguration:$config}' > revision.json
+          sha256sum -- *.apk *.aab *.tgz revision.json > SHA256SUMS
+          sha256sum --check SHA256SUMS
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: levelmaxing-${{ inputs.owner_configuration && 'owner' || 'fixture' }}-${{ github.sha }}
+          path: delivery/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+          overwrite: true

@@ -185,3 +185,9 @@ The two Android projects install side by side with the reference client. Kotlin 
 | Existing client | Dependency boundary checks and workspace TypeScript checks passed. All 61 React Native mobile tests passed. | The broader backend harness reached socket tests and failed on denied loopback TCP in the managed shell. |
 
 Both ports are development candidates. Hosted Firebase flows, upgrades from existing app storage, pixel parity and detailed interaction parity remain open. The Kotlin debug package uses no production configuration or signing. The full release plan and its hosted, native and provider gates still apply.
+
+### S21 candidate delivery · 1 December 2026
+
+The [candidate workflow](ci-delivery.md) covers the API, both web clients, React Native, the Kotlin and Flutter Android ports and watchOS. Successful main runs assemble the verified outputs from that run and record their source commit and SHA-256 digests. The owner controls deployment.
+
+On Windows, all workspace and harness TypeScript projects passed using the installed dependencies and local workspace import maps. Dependency validation passed for 809 imports/exports. The Node run discovered 142 tests, with 119 passing and 23 failing in HTTP journeys. Twenty-one failures reported loopback `EACCES` directly and two failed assertions in those journeys. A separate bound-socket probe reproduced the connection denial. The Kotlin client journey was compiled from source and passed against the backend handler over process pipes. The public configuration regressions passed for fixture builds, missing owner inputs and invalid configuration. Hosted CI, candidate retrieval, staging, store signing and rollout remain open until independently observed.

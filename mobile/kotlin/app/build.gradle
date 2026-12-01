@@ -17,4 +17,13 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
     sourceSets.main.kotlin.srcDir '../workspace/src/main/kotlin'
+    sourceSets.test.kotlin.srcDir '../workspace/test'
+    testOptions.unitTests.all {
+        workingDir rootProject.file('../..')
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20250517'
 }

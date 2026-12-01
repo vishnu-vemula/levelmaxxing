@@ -108,6 +108,7 @@ try {
   await ready(api, 'api.listening', 'the Levelmaxing API on port 4321');
   const adminPath = resolve(workspace, 'backend/admin');
   const admin = launch(process.execPath, ['node_modules/vite/bin/vite.js', '--port', '5173'], adminPath, {
+    NO_COLOR: '1',
     VITE_LEVELMAXING_AUTH_MODE: 'local',
     VITE_LEVELMAXING_API_BASE: '/api',
   });

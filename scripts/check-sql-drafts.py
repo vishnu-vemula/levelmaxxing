@@ -6,7 +6,8 @@ from pglast import parse_plpgsql, parse_sql
 
 def main() -> None:
     root = Path(__file__).resolve().parent.parent
-    drafts = sorted((root / "backend" / "database" / "drafts").glob("*.sql"))
+    drafts = sorted(path for path in (root / "backend" / "database" / "drafts").glob("*.sql")
+                    if not path.name.startswith("._"))
     if not drafts:
         raise SystemExit("There are no SQL drafts to validate.")
     for draft in drafts:
