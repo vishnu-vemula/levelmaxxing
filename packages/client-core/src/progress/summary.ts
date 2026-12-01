@@ -30,12 +30,23 @@ export function trainingSummary(history: readonly Workout[], firstDay: string, l
 
 export function activitySummary(activities: readonly Activity[], dates: readonly string[]) {
   const byDate = new Map(dates.map(date => [date, 0]));
+  const byType = new Map<string, number>();
   let minutes = 0;
   for (const activity of activities) {
     const prior = byDate.get(activity.date);
     if (prior === undefined) continue;
     byDate.set(activity.date, prior + activity.minutes);
+    const group = activityTypes.find(type => type.examples.some(name => name.toLowerCase() === activity.name.trim().toLowerCase()));
+    const key = group?.type ?? 'Other activity';
+    byType.set(key, (byType.get(key) ?? 0) + activity.minutes);
     minutes += activity.minutes;
   }
-  return { byDate, minutes };
+  return { byDate, byType, minutes };
 }
+
+export const activityTypes = [
+  { type: 'Aerobic', examples: ['Walking', 'Cycling', 'Swimming', 'Running'] },
+  { type: 'Strength', examples: ['Resistance training'] },
+  { type: 'Mobility', examples: ['Mobility exercises', 'Stretching'] },
+  { type: 'Balance', examples: ['Balance practice'] },
+] as const;

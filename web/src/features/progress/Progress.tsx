@@ -1,4 +1,4 @@
-import { dateKey, emptyJournal, formatWeight, fullDate, parseDisplayedWeight, selectedDate, type Entry } from '@levelmaxing/client-core';
+import { activityTypes, dateKey, emptyJournal, formatWeight, fullDate, parseDisplayedWeight, selectedDate, type Entry } from '@levelmaxing/client-core';
 import { useState } from 'react';
 import { link } from '../../app/navigation.ts';
 import { Button, Notice, Page, Panel, SubmitForm, text } from '../../shared/ui.tsx';
@@ -99,7 +99,9 @@ export function Progress() {
             if (!name || !date || !Number.isInteger(minutes) || minutes < 1 || minutes > 1440) throw new Error('Enter an activity, date and duration from 1 to 1,440 minutes.');
             return journal.save({ ...value, activities: [{ id: crypto.randomUUID(), name, date, minutes }, ...value.activities] });
           }}>
-            <label>Activity name<input name="name" maxLength={120} required /></label>
+            <label>Activity name<input list="activity-types" name="name" maxLength={120} placeholder="Choose or type an activity" required /></label>
+            <datalist id="activity-types">{activityTypes.flatMap(group => group.examples.map(name =>
+              <option key={name} value={name}>{group.type}</option>))}</datalist>
             <div className="fields"><label>Date<input name="date" type="date" defaultValue={dateKey()} required /></label>
               <label>Minutes<input name="minutes" type="number" min="1" max="1440" required /></label></div>
           </SubmitForm>

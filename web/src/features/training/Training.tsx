@@ -1,5 +1,5 @@
 import {
-  alternativesFor, changeRest, correctWorkoutDate, dateKey, dayForToday, deleteProgram, displayLoad, duplicateProgram,
+  aerobicGuidance, alternativesFor, changeRest, correctWorkoutDate, dateKey, dayForToday, deleteProgram, displayLoad, duplicateProgram, exerciseType, programDaysLogged, trainingSafety,
   emptyTraining, finishWorkout, formatClock, fullDate, makeProgram, parseLoad, parseReps, removeWorkoutLog,
   restRemaining, sameWorkspaceValue, saveProgram, setWorkoutExercise, setWorkoutLog, startWorkout, starterRoutines,
   updatePastSet, workoutShareContent, workoutShareFields, workoutTotals, type WeightUnit, type WorkoutShareField,
@@ -45,6 +45,7 @@ export function Training({ view }: { view: string | null }) {
           <div className="stack">{data.programs.map(program => <Panel key={program.id} title={program.name}>
             <div className="spread"><span>{program.days.length} training {program.days.length === 1 ? 'day' : 'days'}</span>
               {program.id === data.activeProgramId && <span className="tag">Active program</span>}</div>
+            <p>{programDaysLogged(program, data.history, new Date())} of {program.days.length} distinct plan days logged in the last 7 days</p>
             <ul className="plain-list">{program.days.map(day => <li key={day.id}>
               <strong>{day.name}</strong> <span className="muted">{day.weekday === undefined ? 'Flexible' : weekdays[day.weekday]} · {day.exercises.length} exercises</span>
               {!data.session && <SubmitForm className="actions" label={'Start ' + day.name} onSave={async () => {
@@ -68,8 +69,13 @@ export function Training({ view }: { view: string | null }) {
           {!data.programs.length && <Panel title="Your programs"><p>Start with a template or build your first program.</p></Panel>}</div>
           <Panel title="Create a program"><div className="stack">
             <Button onClick={() => setEditing({ draft: makeProgram(id) })}>Build a program</Button>
-            {starterRoutines.map(template => <Button key={template.name} secondary
-              onClick={() => setEditing({ draft: makeProgram(id, template) })}>{template.name}</Button>)}
+            <p>{trainingSafety}</p>
+            {starterRoutines.map(template => <div key={template.name} className="list-row">
+              <h3>{template.level} · {template.days.length} days a week</h3>
+              <p>{template.equipment}</p><p>{template.guidance}</p>
+              <Button secondary onClick={() => setEditing({ draft: makeProgram(id, template) })}>{template.name}</Button>
+            </div>)}
+            <p>{aerobicGuidance}</p><a href={link('progress')}>Log activity minutes</a>
           </div></Panel>
         </div>
       </div>}
@@ -106,6 +112,7 @@ function Session({ data, unit, transact }: { data: TrainingData; unit: WeightUni
     {workout.exercises.map(exercise => {
       const lastSet = previous.get(exercise.name.trim().toLowerCase())?.sets.at(exercise.logged.length);
       return <Panel key={workout.id + exercise.id} title={exercise.name}>
+      {exerciseType(exercise.name) && <p>{exerciseType(exercise.name)}</p>}
       <p>{exercise.logged.length} of {exercise.sets} planned sets · {exercise.reps} target reps</p>
       {lastSet && <p>Previous set · {lastSet.reps} reps · {displayLoad(lastSet.grams, unit)} {unit}</p>}
       {exercise.logged.map((set, index) => <details key={set.id}><summary>Set {index + 1} · {set.reps} reps · {displayLoad(set.grams, unit)} {unit}</summary>

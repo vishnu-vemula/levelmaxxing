@@ -25,7 +25,7 @@ test('workout recap excludes every unselected field, including the workout name 
 function fixture() {
   let sequence = 0;
   const createId = () => `00000000-0000-4000-8000-${String(++sequence).padStart(12, '0')}`;
-  const program = makeProgram(createId, starterRoutines[0]);
+  const program = makeProgram(createId, starterRoutines.find(routine => routine.name === 'Dumbbell full body'));
   const [day] = program.days;
   assert.ok(day);
   const [exercise] = day.exercises;

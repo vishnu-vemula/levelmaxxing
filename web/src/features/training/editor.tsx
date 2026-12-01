@@ -1,4 +1,4 @@
-import { alternativesFor, makeDay, makeExercise, MAX_DAYS, MAX_EXERCISES } from '@levelmaxing/client-core';
+import { alternativesFor, exerciseType, makeDay, makeExercise, MAX_DAYS, MAX_EXERCISES } from '@levelmaxing/client-core';
 import type { PlanExercise, Program, TrainingDay } from '@levelmaxing/contracts';
 import { useState } from 'react';
 import { Button, Panel, SubmitForm } from '../../shared/ui.tsx';
@@ -41,6 +41,7 @@ export function ProgramEditor({ initial, onCancel, onSave }: {
           }}><option value="">Flexible</option>{weekdays.map((name, index) => <option key={name} value={index}>{name}</option>)}</select></label></div>
         {day.exercises.map((exercise, index) => <fieldset key={exercise.id} className="editor-row stack">
           <legend>{'Exercise ' + (index + 1)}</legend>
+          {exerciseType(exercise.name) && <small>{exerciseType(exercise.name)}</small>}
           <label>Exercise name<input list={'plan-alternatives-' + exercise.id} value={exercise.name} maxLength={120} onChange={event => patchExercise(day.id, exercise.id, { name: event.target.value })} required /></label>
           <datalist id={'plan-alternatives-' + exercise.id}>{alternativesFor(exercise.name).map(name => <option key={name} value={name} />)}</datalist>
           <div className="fields three">{([['sets', 'Sets', 1, 100], ['reps', 'Reps', 1, 1000], ['restSeconds', 'Rest seconds', 0, 3600]] as const)

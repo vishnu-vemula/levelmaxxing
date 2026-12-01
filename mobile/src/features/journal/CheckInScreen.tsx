@@ -6,6 +6,7 @@ import { Alert, StyleSheet, Text, View } from 'react-native';
 import { Action, Card, Field, Notice, Pill, Screen, SectionTitle, useTheme } from '../../shared/ui.tsx';
 import { useWorkspace } from '../workspace/index.ts';
 import { emptyJournal, localDay, updateCheckIn } from './model.ts';
+import { activityTypes } from '@levelmaxing/client-core/progress/summary';
 
 export function CheckInScreen() {
   const { value, save, status } = useWorkspace('journal');
@@ -99,6 +100,9 @@ export function CheckInScreen() {
     </Card>
     <Card>
       <SectionTitle>Log an activity</SectionTitle>
+      <View style={styles.ratings}>{activityTypes.flatMap(group => group.examples.map(name =>
+        <Pill key={name} label={name} accessibilityLabel={name + ', ' + group.type} selected={activity === name}
+          disabled={disabled} onPress={() => setActivity(name)} />))}</View>
       <Field label="Activity" value={activity} onChangeText={setActivity} maxLength={120} editable={!disabled} />
       <Field label="Minutes" value={minutes} keyboardType="number-pad" onChangeText={setMinutes} maxLength={4} editable={!disabled} />
       <Action title="Add activity" disabled={disabled} onPress={addActivity} />

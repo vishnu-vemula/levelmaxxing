@@ -24,6 +24,8 @@ export function ActivitySummary({ items }: { items: readonly Activity[] }) {
   const result = useMemo(() => activitySummary(items, days), [items, days]);
   return <Panel title="Activity · Last 7 days">
     <strong>{result.minutes.toLocaleString()} min</strong>
+    {result.byType.size > 0 && <ul className="plain-list">{[...result.byType].map(([type, minutes]) =>
+      <li key={type}>{type} · {minutes} min</li>)}</ul>}
     <div className="calendar activity-metrics">
       {days.map(day => <div key={day} className="calendar-date" aria-label={fullDate(day) + ', ' + result.byDate.get(day) + ' minutes'}>
         <small>{fromDateKey(day).toLocaleDateString(undefined, { weekday: 'short' })}</small>{result.byDate.get(day)}<small>min</small>

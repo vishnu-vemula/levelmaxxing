@@ -177,13 +177,14 @@ function TrainingStats({ history, unit, onHistory }: { history: Workout[]; unit:
 function ActivityStats({ activities, onOpen }: { activities: Activity[]; onOpen: () => void }) {
   const colors = useTheme();
   const dates = recentDays(7);
-  const { byDate, minutes } = activitySummary(activities, dates.map(day => day.date));
+  const { byDate, byType, minutes } = activitySummary(activities, dates.map(day => day.date));
   const recent = activities.slice().sort((first, second) => second.date.localeCompare(first.date)).slice(0, 5);
 
   return <>
     <Card tone="accent">
       <SectionTitle>Activity · Last 7 days</SectionTitle>
       <Text style={[styles.display, { color: colors.text }]}>{minutes.toLocaleString()} min</Text>
+      {[...byType].map(([name, total]) => <Text key={name} style={{ color: colors.text }}>{name} · {total} min</Text>)}
       {minutes > 0 ? dates.map(day => <StatRow key={day.date} title={day.weekday} detail={day.date}
         metric={`${byDate.get(day.date)} min`} />) : <Notice>Record an activity to track your movement outside workouts.</Notice>}
       <Action title="Log activity" subtle onPress={onOpen} />

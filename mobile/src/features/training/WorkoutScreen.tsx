@@ -9,7 +9,7 @@ import { Action, Card, Field, Notice, Pill, ProgressBar, Screen, SectionTitle, u
 import {
   changeRest, correctWorkoutDate, displayLoad, emptyTraining, finishWorkout, formatClock, MAX_SETS, parseLoad, parseReps,
   removeWorkoutLog, restRemaining, setWorkoutExercise, setWorkoutLog, updatePastSet, workoutShareContent, workoutShareFields,
-  workoutTotals, type WeightUnit, type WorkoutShareField,
+  workoutTotals, exerciseType, type WeightUnit, type WorkoutShareField,
 } from './model.ts';
 import {
   SaveError, SwapExercise, TrainingCopy, TrainingHeading, TrainingHero, TrainingLink, TrainingSyncStatus, trainingStyles,
@@ -176,6 +176,7 @@ function ExerciseCard({ exercise, number, expanded, disabled, unit, onToggle, pr
         style={({ pressed }) => [styles.exerciseTitle, { opacity: pressed ? 0.7 : 1 }]}>
         <View style={trainingStyles.grow}>
           <TrainingHeading>{number}. {exercise.name}</TrainingHeading>
+          {exerciseType(exercise.name) && <TrainingCopy>{exerciseType(exercise.name)}</TrainingCopy>}
           <TrainingCopy>{exercise.sets} × {exercise.reps} reps · {exercise.restSeconds} s rest</TrainingCopy>
         </View>
         <Text style={[styles.badge, { color: colors.text, backgroundColor: colors.canvas }]}>

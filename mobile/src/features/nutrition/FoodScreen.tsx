@@ -11,7 +11,7 @@ import { displayAmount, findBarcode, fullDate, labelNutrition, macroForm, mealNa
 import { Body, DraftNotice, FoodAction, FoodError, FoodField, FoodTitle, MacroBoard, MacroFields, foodLayout } from './ui.tsx';
 import { useNutritionSave } from './useSave.ts';
 import { emptyNutrition, NutritionLoading } from './workspace.tsx';
-import type { FoodSeed } from '@levelmaxing/client-core/nutrition/catalog';
+import { reviewedFoodSource, type FoodSeed } from '@levelmaxing/client-core/nutrition/catalog';
 import { FoodCatalog } from './FoodCatalog.tsx';
 
 type Mode = 'recent' | 'manual' | 'label' | 'description' | 'barcode';
@@ -72,6 +72,7 @@ function FoodEditor({ value, save, requestedDate, defaultMeal, currentEntry, cur
   const [formError, setFormError] = useState('');
   const { busy, error, write } = useNutritionSave(save);
   const gettingLabel = mode === 'label';
+  const catalog = mode === 'manual' && nutritionSource?.id.startsWith('fdc-') && source === nutritionSource.source;
   const labelUnit = basis === 'serving' ? 'serving' : basis.slice(4);
   const unavailable = (expectsEntry && !entry) || (expectsRecipe && !recipe);
   const outdated = (entry && !sameFoodLog(entry, currentEntry)) || (recipe && !sameRecipe(recipe, currentRecipe));
@@ -123,12 +124,16 @@ function FoodEditor({ value, save, requestedDate, defaultMeal, currentEntry, cur
       return;
     }
     let total;
+    let reviewedSource = source;
     if (recipe) {
       total = recipePortion(recipe, amount);
     } else if (entered && reportBasis) {
       const original = nutritionSource && !gettingLabel && sameMacroForm(macroForm(nutritionSource.macros), macros)
         ? nutritionSource.macros : entered;
       total = labelNutrition(original, amount, reportBasis, gettingLabel ? energy : 'kcal');
+      if (mode === 'manual' && nutritionSource?.source === source) {
+        reviewedSource = reviewedFoodSource(nutritionSource, label, servedAs, reportBasis, original);
+      }
     }
     if (!total || !supportedMacros(total)) {
       setFormError('The calculated serving is too large. Check the amount and nutrition values.');
@@ -137,7 +142,7 @@ function FoodEditor({ value, save, requestedDate, defaultMeal, currentEntry, cur
     setFormError('');
     setReview({
       id: entry?.id ?? randomUUID(), name: label, date, meal, quantity: amount, unit: servedAs, macros: total,
-      source: recipe ? 'Saved recipe' : gettingLabel ? source.startsWith('Package label · ') ? source : 'Package label' : source,
+      source: recipe ? 'Saved recipe' : gettingLabel ? source.startsWith('Package label · ') ? source : 'Package label' : reviewedSource,
     });
   }
 
@@ -227,12 +232,12 @@ function FoodEditor({ value, save, requestedDate, defaultMeal, currentEntry, cur
           {(['kcal', 'kJ'] as const).map((item) => <FoodAction key={item} title={item} selected={energy === item} onPress={() => setEnergy(item)} />)}
         </View>
       </>}
-      <FoodField label={recipe ? 'Servings eaten' : gettingLabel ? `Amount eaten (${labelUnit})` : 'Amount eaten'}
+      <FoodField label={recipe ? 'Servings eaten' : gettingLabel ? `Amount eaten (${labelUnit})` : catalog ? 'Grams eaten' : 'Amount eaten'}
         value={quantity} onChangeText={setQuantity} maxLength={24} number />
       {!recipe && <>
         {!gettingLabel && <>
-          <FoodField label="Unit, such as g or serving" value={unit} onChangeText={setUnit} maxLength={50} />
-          <FoodField label="Amount the nutrition values describe" value={basisQuantity} onChangeText={setBasisQuantity} maxLength={24} number />
+          <FoodField label="Unit, such as g or serving" value={unit} onChangeText={setUnit} maxLength={50} editable={!catalog} />
+          <FoodField label="Amount the nutrition values describe" value={basisQuantity} onChangeText={setBasisQuantity} maxLength={24} number editable={!catalog} />
         </>}
         <MacroFields value={macros} onChange={setMacros} energy={`Energy (${gettingLabel ? energy : 'kcal'})`} />
         <Body>Enter zero only when the nutrient is zero.</Body>

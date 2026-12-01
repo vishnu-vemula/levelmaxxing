@@ -9,7 +9,7 @@ import { go, link } from '../../app/navigation.ts';
 import { Button, Notice, Page, Panel, SubmitForm, text } from '../../shared/ui.tsx';
 import { useWorkspace } from '../workspace/index.tsx';
 import { createId, emptyNutrition, MacroFields, Macros, readMacroFields } from './common.tsx';
-import type { ApiRequester, FoodSeed } from '@levelmaxing/client-core';
+import { reviewedFoodSource, type ApiRequester, type FoodSeed } from '@levelmaxing/client-core';
 import { FoodCatalog } from './FoodCatalog.tsx';
 
 type Draft = { meal: MealName; original?: FoodLog; seed?: FoodSeed; recipe?: Recipe; label?: boolean };
@@ -122,6 +122,7 @@ function RecentFoods({ data, onChoose }: { data: NutritionData; onChoose: (food:
 }
 function FoodEditor({ draft, date, transact, onDone }: { draft: Draft; date: string; transact: Transact; onDone: () => void }) {
   const { original, seed, recipe, label } = draft;
+  const catalog = seed?.id.startsWith('fdc-');
   const [basis, setBasis] = useState('serving');
   const [review, setReview] = useState<FoodLog>();
   const preview = useRef<HTMLHeadingElement>(null);
@@ -139,11 +140,13 @@ function FoodEditor({ draft, date, transact, onDone }: { draft: Draft; date: str
         if (barcode && !readBarcode(barcode)) throw new Error('The barcode check digit is invalid.');
         const basisQuantity = label ? (basis === 'serving' ? 1 : 100) : parseAmount(text(fields, 'basisQuantity'), 1_000_000, 0.000001);
         if (!recipe && basisQuantity === undefined) throw new Error('Enter the amount described by the nutrition values.');
-        const macros = recipe ? recipePortion(recipe, quantity) : labelNutrition(readMacroFields(fields, '', seed?.macros),
+        const reported = recipe ? undefined : readMacroFields(fields, '', seed?.macros);
+        const macros = recipe ? recipePortion(recipe, quantity) : labelNutrition(reported!,
           quantity, basisQuantity!, text(fields, 'energy') === 'kJ' ? 'kJ' : 'kcal');
         if (!supportedMacros(macros)) throw new Error('The portion produces nutrition values outside the supported range.');
         setReview({ id: original?.id ?? createId(), name, date: targetDate, meal: mealName(text(fields, 'meal')), quantity, unit, macros,
-          source: recipe ? 'Saved recipe' : label ? barcode ? 'Package label · ' + barcode : 'Package label' : seed?.source ?? 'Manual entry' });
+          source: recipe ? 'Saved recipe' : label ? barcode ? 'Package label · ' + barcode : 'Package label'
+            : seed && reported ? reviewedFoodSource(seed, name, unit, basisQuantity!, reported) : 'Manual entry' });
       }}>
         {!recipe && <label>Food name<input name="name" defaultValue={seed?.name} maxLength={120} required /></label>}
         <div className="fields"><label>Date<input name="date" type="date" defaultValue={date} required /></label><MealSelect meal={draft.meal} /></div>
@@ -154,18 +157,19 @@ function FoodEditor({ draft, date, transact, onDone }: { draft: Draft; date: str
           </select></label><label>Energy unit<select name="energy"><option>kcal</option><option>kJ</option></select></label></div>
         </div>}
         <div className="fields">
-          <label>{recipe ? 'Servings eaten' : 'Amount eaten'}<input name="quantity" inputMode="decimal" defaultValue={seed?.quantity ?? 1} required /></label>
+          <label>{recipe ? 'Servings eaten' : catalog ? 'Grams eaten' : 'Amount eaten'}<input name="quantity" inputMode="decimal" defaultValue={seed?.quantity ?? 1} required /></label>
           {!recipe && <label>Unit<input key={label ? suggestedUnit : 'manual'} name="unit" maxLength={50}
-            defaultValue={label ? suggestedUnit : seed?.unit ?? 'serving'} required readOnly={label} /></label>}
+            defaultValue={label ? suggestedUnit : seed?.unit ?? 'serving'} required readOnly={label || catalog} /></label>}
         </div>
         {recipe ? <Macros value={recipePortion(recipe, 1)} /> : <>
-          {!label && <label>Amount described by the nutrition values<input name="basisQuantity" inputMode="decimal" defaultValue={seed?.quantity ?? 1} required /></label>}
+          {!label && <label>Amount described by the nutrition values<input name="basisQuantity" inputMode="decimal" defaultValue={seed?.quantity ?? 1} readOnly={catalog} required /></label>}
           <MacroFields value={seed?.macros} />
         </>}
       </SubmitForm>
     </div>
     {review && <div className="stack"><h3 ref={preview} tabIndex={-1}>Review nutrition</h3><p>{review.name} · {displayAmount(review.quantity)} {review.unit} · {review.meal} · {fullDate(review.date)}</p>
       <Macros value={review.macros} />
+      <p>{review.source}</p>
       <SubmitForm label="Save food" onSave={async () => {
         await transact(current => {
           if (original && !sameFoodLog(original, current.meals.find(item => item.id === original.id))) throw new Error('This food changed. Reopen it before saving.');

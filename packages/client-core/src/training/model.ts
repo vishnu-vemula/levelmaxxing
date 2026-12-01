@@ -1,5 +1,7 @@
 import type { LoggedSet, PlanExercise, Program, TrainingData, TrainingDay, Workout } from '@levelmaxing/contracts';
 import { dateKey, fromDateKey, selectedDate } from '../local-date.ts';
+import { starterRoutines } from './routines.ts';
+export { alternativesFor, exerciseType, starterRoutines, trainingSafety, aerobicGuidance } from './routines.ts';
 
 export const MAX_PROGRAMS = 100;
 export const MAX_DAYS = 30;
@@ -16,39 +18,6 @@ export const emptyTraining: TrainingData = {
 
 type IdFactory = () => string;
 type ExercisePrescription = Pick<PlanExercise, 'name' | 'sets' | 'reps' | 'restSeconds'>;
-
-export const starterRoutines = [
-  {
-    name: 'Dumbbell full body',
-    days: [
-      [1, 'Full Body A', [
-        ['Goblet squat', 3, 8, 90],
-        ['Dumbbell bench press', 3, 10, 90],
-        ['One-arm dumbbell row', 3, 10, 90],
-      ]],
-      [4, 'Full Body B', [
-        ['Dumbbell Romanian deadlift', 3, 8, 90],
-        ['Dumbbell shoulder press', 3, 10, 90],
-        ['Reverse lunge', 3, 8, 60],
-      ]],
-    ],
-  },
-  {
-    name: 'Barbell upper / lower',
-    days: [
-      [1, 'Upper', [
-        ['Barbell bench press', 3, 6, 120],
-        ['Barbell row', 3, 8, 90],
-        ['Dumbbell shoulder press', 3, 10, 90],
-      ]],
-      [4, 'Lower', [
-        ['Back squat', 3, 6, 120],
-        ['Dumbbell Romanian deadlift', 3, 8, 90],
-        ['Reverse lunge', 3, 8, 60],
-      ]],
-    ],
-  },
-] as const;
 
 export function makeProgram(createId: IdFactory, template?: (typeof starterRoutines)[number]): Program {
   const id = createId();
@@ -73,19 +42,6 @@ export function makeExercise(createId: IdFactory): PlanExercise {
   return { id: createId(), name: '', sets: 3, reps: 8, restSeconds: 90 };
 }
 
-export function alternativesFor(name: string): readonly string[] {
-  const equivalents = [
-    ['Back squat', 'Goblet squat', 'Front squat', 'Leg press'],
-    ['Barbell bench press', 'Dumbbell bench press', 'Machine chest press', 'Push-up'],
-    ['Barbell row', 'One-arm dumbbell row', 'Seated cable row', 'Chest-supported dumbbell row'],
-    ['Romanian deadlift', 'Dumbbell Romanian deadlift', 'Barbell Romanian deadlift'],
-    ['Dumbbell shoulder press', 'Seated barbell overhead press', 'Machine shoulder press'],
-    ['Reverse lunge', 'Split squat', 'Step-up'],
-  ];
-  const key = name.trim().toLowerCase();
-  return equivalents.find((group) => group.some((item) => item.toLowerCase() === key))
-    ?.filter((item) => item.toLowerCase() !== key) ?? [];
-}
 
 export function validateProgram(program: Program): Program {
   const name = cleanName(program.name, 'Program name');
@@ -146,6 +102,21 @@ export function duplicateProgram(program: Program, createId: IdFactory): Program
 
 export function dayForToday(program: Program, now: Date): TrainingDay | undefined {
   return program.days.find((day) => day.weekday === now.getDay());
+}
+
+export function programDaysLogged(program: Program, history: readonly Workout[], now: Date) {
+  const first = new Date(now);
+  first.setDate(first.getDate() - 6);
+  const start = dateKey(first);
+  const end = dateKey(now);
+  const days = new Set(program.days.map(day => day.id));
+  const logged = new Set<string>();
+  for (const workout of history) {
+    if (workout.programId !== program.id || !workout.finishedAt || !days.has(workout.dayId)) continue;
+    const day = dateKey(new Date(workout.finishedAt));
+    if (day >= start && day <= end) logged.add(workout.dayId);
+  }
+  return logged.size;
 }
 
 export function startWorkout(

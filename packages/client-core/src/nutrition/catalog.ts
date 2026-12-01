@@ -1,4 +1,4 @@
-import { foodSearchTerm, parseFoodSearch, type CatalogFood, type FoodLog } from '@levelmaxing/contracts';
+import { foodSearchTerm, parseFoodSearch, type CatalogFood, type FoodLog, type MacroAmount } from '@levelmaxing/contracts';
 import { ApiFailure, type ApiRequester } from '../http.ts';
 
 // USDA FoodData Central, SR Legacy. IDs identify the exact preparation and edible portion.
@@ -7,6 +7,9 @@ const staples: CatalogFood[] = ([
   [168877, 'White long-grain rice, enriched, raw', 365, 7.13, 79.95, 0.66],
   [172421, 'Lentils, boiled without salt', 116, 9.02, 20.13, 0.38],
   [173800, 'Chickpeas, canned and drained', 139, 7.05, 22.5, 2.77],
+  [173424, 'Whole egg, hard-boiled, shell removed', 155, 12.58, 1.12, 10.61],
+  [171477, 'Chicken breast, roasted, meat only', 165, 31.02, 0, 3.57],
+  [170894, 'Greek yogurt, plain, nonfat', 59, 10.19, 3.6, 0.39],
   [170457, 'Red ripe tomatoes, raw', 18, 0.88, 3.89, 0.2],
   [170000, 'Onions, raw', 40, 1.1, 9.34, 0.1],
   [168462, 'Spinach, raw', 23, 2.86, 3.63, 0.39],
@@ -26,6 +29,14 @@ export type FoodSeed = Pick<FoodLog, 'id' | 'name' | 'source' | 'macros' | 'unit
 export function catalogSeed(food: CatalogFood): FoodSeed {
   return { id: 'fdc-' + food.fdcId, name: food.name, source: 'USDA FoodData Central #' + food.fdcId,
     quantity: 100, unit: 'g', macros: { ...food.per100g } };
+}
+
+export function reviewedFoodSource(seed: FoodSeed, name: string, unit: string, basis: number, macros: MacroAmount) {
+  if (!seed.source.startsWith('USDA FoodData Central #')) return seed.source;
+  const original = seed.macros;
+  const unchanged = name === seed.name && unit === seed.unit && basis === seed.quantity &&
+    macros.calories === original.calories && macros.protein === original.protein && macros.carbs === original.carbs && macros.fat === original.fat;
+  return unchanged ? seed.source : 'Edited from ' + seed.source;
 }
 
 export async function searchFoodCatalog(request: ApiRequester | null, raw: string, signal: AbortSignal) {

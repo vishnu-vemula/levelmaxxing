@@ -7,7 +7,7 @@ import { useWorkspace } from '../workspace/index.ts';
 import { Action, Card, Field, Pill, Screen, SectionTitle } from '../../shared/ui.tsx';
 import {
   dayForToday, deleteProgram, duplicateProgram, emptyTraining, makeDay, makeExercise, makeProgram, MAX_DAYS, MAX_EXERCISES, MAX_NAME_LENGTH,
-  MAX_PROGRAMS, saveProgram, starterRoutines, startWorkout,
+  MAX_PROGRAMS, saveProgram, starterRoutines, startWorkout, aerobicGuidance, exerciseType, programDaysLogged, trainingSafety,
 } from './model.ts';
 import {
   SaveError, SwapExercise, TrainingCopy, TrainingHeading, TrainingHero, TrainingLink, TrainingSyncStatus, trainingStyles,
@@ -100,6 +100,7 @@ export function ProgramScreen() {
         detail={`${active.days.length} ${active.days.length === 1 ? 'training day' : 'training days'}`}>
         <Action title="Edit program" subtle onPress={() => openDraft(active)} disabled={busy} />
       </TrainingHero>
+      <TrainingCopy>{programDaysLogged(active, value.history, new Date())} of {active.days.length} distinct plan days logged in the last 7 days</TrainingCopy>
       <SectionTitle>Schedule</SectionTitle>
       <View style={trainingStyles.dayPicker}>
         {active.days.map((item) => <Pill key={item.id}
@@ -125,6 +126,7 @@ export function ProgramScreen() {
           <View style={trainingStyles.line}>
             <View style={trainingStyles.grow}>
               <TrainingHeading>{index + 1}. {exercise.name}</TrainingHeading>
+              {exerciseType(exercise.name) && <TrainingCopy>{exerciseType(exercise.name)}</TrainingCopy>}
               <TrainingCopy>{exercise.sets} × {exercise.reps} reps · {exercise.restSeconds} s rest</TrainingCopy>
             </View>
             <TrainingLink title="Swap" hint={`Replace ${exercise.name} in this training day`}
@@ -177,12 +179,16 @@ export function ProgramScreen() {
         </Card>;
       })}
       {value.programs.length < MAX_PROGRAMS && <>
-        <SectionTitle>Starter routines</SectionTitle>
+        <SectionTitle>Strength programs</SectionTitle>
+        <TrainingCopy>{trainingSafety}</TrainingCopy>
         {starterRoutines.map((template) => <Card key={template.name}>
           <TrainingHeading>{template.name}</TrainingHeading>
-          <TrainingCopy>{template.days.length} days a week</TrainingCopy>
+          <TrainingCopy>{template.level} · {template.days.length} days a week · {template.equipment}</TrainingCopy>
+          <TrainingCopy>{template.guidance}</TrainingCopy>
           <Action title="Customize routine" subtle disabled={busy} onPress={() => openDraft(makeProgram(randomUUID, template))} />
         </Card>)}
+        <TrainingCopy>{aerobicGuidance}</TrainingCopy>
+        <Action title="Log activity minutes" subtle onPress={() => router.push('/check-in')} />
         <Action title="New program from scratch" tone="accent" onPress={() => openDraft(makeProgram(randomUUID))} disabled={busy} />
       </>}
     </>}
