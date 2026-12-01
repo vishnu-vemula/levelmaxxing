@@ -75,10 +75,10 @@ extension _TrainingViews on _HomeState {
       header(textOf(workout, 'name'), detail: 'Workout session'),
       if (deadline != null && deadline.isAfter(DateTime.now())) card([
         _RestDisplay(key: ValueKey(deadline), deadline: deadline, page: this),
-        action('+15 seconds', () {
+        action('+15 seconds', () async {
           final proposed = deadline.add(const Duration(seconds: 15));
           final latest = DateTime.now().add(const Duration(hours: 1));
-          return save('training', {
+          await save('training', {
             ...training, 'session': {...workout, 'restEndsAt': timestamp(proposed.isBefore(latest) ? proposed : latest)},
           });
         }, subtle: true),

@@ -115,7 +115,7 @@ try {
   await ready(admin, 'http://127.0.0.1:5173/', 'Vite on port 5173');
 
   const chromeProcess = launch(chrome, [
-    '--headless=new', '--disable-gpu', '--disable-crash-reporter', '--no-first-run',
+    '--headless=new', '--disable-gpu', '--disable-crash-reporter', '--no-first-run', '--disable-background-networking',
     '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank',
   ], workspace, { BREAKPAD_DUMP_LOCATION: scratch });
   let endpoint;
@@ -129,7 +129,7 @@ try {
       if (error.code !== 'ENOENT') throw error;
       return false;
     }
-  }, 'a Chrome DevTools port');
+  }, 'a Chrome DevTools port', 45_000);
 
   const page = await openPage(endpoint);
   const hasText = (text) => page.evaluate('Boolean(document.body?.innerText.includes(' + JSON.stringify(text) + '))');

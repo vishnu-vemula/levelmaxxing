@@ -82,7 +82,7 @@ function launch(bin, args, cwd, config = {}) {
   return {
     child,
     ready(expected) {
-      if (failed || child.exitCode !== null) throw new Error('A test process could not start. Check the executable and free ports 4321 and 5174.');
+      if (failed || child.exitCode !== null || child.signalCode !== null) throw new Error('A test process stopped. Check the executable and free ports 4321 and 5174.');
       return output.includes(expected);
     },
   };
@@ -96,7 +96,7 @@ async function until(check, description, milliseconds = 10_000) {
   throw new Error('Timed out waiting for ' + description + '.');
 }
 async function devTools(profile) {
-  const browser = launch(chrome, ['--headless=new', '--disable-gpu', '--disable-crash-reporter', '--no-first-run',
+  const browser = launch(chrome, ['--headless=new', '--disable-gpu', '--disable-crash-reporter', '--no-first-run', '--disable-background-networking',
     '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'], root);
   let endpoint;
   await until(async () => {
@@ -106,7 +106,7 @@ async function devTools(profile) {
       if (port > 0) { endpoint = 'http://127.0.0.1:' + port; return true; }
     } catch (error) { if (error.code !== 'ENOENT') throw error; }
     return false;
-  }, 'Chromium DevTools');
+  }, 'Chromium DevTools', 45_000);
   const target = await fetch(endpoint + '/json/new?about:blank', { method: 'PUT', signal: AbortSignal.timeout(3000) }).then(result => result.json());
   socket = new WebSocket(target.webSocketDebuggerUrl);
   await Promise.race([once(socket, 'open'), once(socket, 'error').then(() => { throw new Error('Chromium DevTools connection failed.'); }),
