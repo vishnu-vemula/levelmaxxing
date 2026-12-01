@@ -58,6 +58,12 @@ Loopback tests exercise the real HTTP listener, authorization, two-device sync, 
 
 Local append and per-command replay checks take expected `O(1)` time per operation, with `O(n)` total memory for devices, receipts, and changes retained over the life of the process. A pull reads `O(p)` groups for page size `p`, capped at 100, and a push handles at most 50 commands and 256 KiB. The hosted adapter expects bounded indexed reads and transactional sequence, receipt, and change writes from its RPC implementation.
 
+## Food catalog
+
+Set the optional server secret `USDA_FDC_API_KEY` in the Node or Edge runtime to enable online search. FoodData Central issues free data.gov keys and publishes its nutrition data under CC0. The participant endpoint `POST /v1/foods/search` accepts a JSON object with a `query` string of 2–80 characters. It sends the submitted food name and fixed search options to USDA. Each returned food has an FDC ID, description, and energy, protein, carbohydrate and fat per 100 g. Incomplete nutrient records are omitted. [USDA API guide and key registration](https://fdc.nal.usda.gov/api-guide/) · [Food data types](https://fdc.nal.usda.gov/data-documentation/)
+
+Web and mobile include 13 SR Legacy staples that also work offline. Each entry uses the preparation and edible weight shown in the catalog. Selecting an item opens a portion draft. Confirming it saves the reviewed values and FDC reference in the diary. For a mixed dish, the recipe flow can capture its ingredients, added oil and yield. Packaged barcode lookup uses the participant's own diary.
+
 ## Hosted contract
 
 The Edge adapter is composed in `backend/supabase/functions/api`. It requires `FIREBASE_PROJECT_ID`, `SUPABASE_URL`, a publishable Supabase key, and `LEVELMAXING_CURSOR_SECRET`. Configure Firebase third-party authentication on Supabase and issue the Firebase `role: "authenticated"` claim through trusted administration. [Supabase Firebase integration](https://supabase.com/docs/guides/auth/third-party/firebase-auth)

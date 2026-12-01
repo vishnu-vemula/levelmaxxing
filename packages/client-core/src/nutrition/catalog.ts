@@ -10,6 +10,7 @@ const staples: CatalogFood[] = ([
   [173424, 'Whole egg, hard-boiled, shell removed', 155, 12.58, 1.12, 10.61],
   [171477, 'Chicken breast, roasted, meat only', 165, 31.02, 0, 3.57],
   [170894, 'Greek yogurt, plain, nonfat', 59, 10.19, 3.6, 0.39],
+  [171284, 'Plain whole-milk yogurt', 61, 3.47, 4.66, 3.25],
   [170457, 'Red ripe tomatoes, raw', 18, 0.88, 3.89, 0.2],
   [170000, 'Onions, raw', 40, 1.1, 9.34, 0.1],
   [168462, 'Spinach, raw', 23, 2.86, 3.63, 0.39],
@@ -21,8 +22,17 @@ const staples: CatalogFood[] = ([
 
 export function findStaples(query: string) {
   const words = query.trim().toLowerCase().split(/\s+/);
-  return staples.filter(item => words.every(word => item.name.toLowerCase().includes(word)));
+  return staples.filter(item => {
+    const terms = item.name.toLowerCase() + ' ' + (stapleAliases[item.fdcId] ?? '');
+    return words.every(word => terms.includes(word));
+  });
 }
+
+const stapleAliases: Record<number, string> = {
+  168878: 'chawal cooked rice', 168877: 'chawal dry rice', 172421: 'dal daal cooked lentils',
+  173800: 'chana garbanzo', 173424: 'anda boiled egg', 171284: 'dahi curd',
+  168462: 'palak', 170457: 'tamatar', 170000: 'pyaz pyaaz',
+};
 
 export type FoodSeed = Pick<FoodLog, 'id' | 'name' | 'source' | 'macros' | 'unit' | 'quantity'>;
 

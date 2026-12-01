@@ -2,12 +2,12 @@ import type { PlanExercise, Program, TrainingDay } from '@levelmaxing/contracts'
 import { randomUUID } from '../../platform/native-storage.ts';
 import { useRouter } from '../../shared/navigation.tsx';
 import { useRef, useState } from 'react';
-import { View } from 'react-native';
+import { Linking, View } from 'react-native';
 import { useWorkspace } from '../workspace/index.ts';
 import { Action, Card, Field, Pill, Screen, SectionTitle } from '../../shared/ui.tsx';
 import {
   dayForToday, deleteProgram, duplicateProgram, emptyTraining, makeDay, makeExercise, makeProgram, MAX_DAYS, MAX_EXERCISES, MAX_NAME_LENGTH,
-  MAX_PROGRAMS, saveProgram, starterRoutines, startWorkout, aerobicGuidance, exerciseType, programDaysLogged, trainingSafety,
+  MAX_PROGRAMS, saveProgram, starterRoutines, startWorkout, aerobicGuidance, exerciseType, programDaysLogged, trainingSafety, trainingSources,
 } from './model.ts';
 import {
   SaveError, SwapExercise, TrainingCopy, TrainingHeading, TrainingHero, TrainingLink, TrainingSyncStatus, trainingStyles,
@@ -189,6 +189,8 @@ export function ProgramScreen() {
         </Card>)}
         <TrainingCopy>{aerobicGuidance}</TrainingCopy>
         <Action title="Log activity minutes" subtle onPress={() => router.push('/check-in')} />
+        {trainingSources.map(source => <TrainingLink key={source.url} title={source.title}
+          onPress={() => { void Linking.openURL(source.url).catch(() => setError('Could not open the training reference.')); }} />)}
         <Action title="New program from scratch" tone="accent" onPress={() => openDraft(makeProgram(randomUUID))} disabled={busy} />
       </>}
     </>}

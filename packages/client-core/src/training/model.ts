@@ -1,7 +1,7 @@
 import type { LoggedSet, PlanExercise, Program, TrainingData, TrainingDay, Workout } from '@levelmaxing/contracts';
 import { dateKey, fromDateKey, selectedDate } from '../local-date.ts';
 import { starterRoutines } from './routines.ts';
-export { alternativesFor, exerciseType, starterRoutines, trainingSafety, aerobicGuidance } from './routines.ts';
+export { alternativesFor, exerciseType, starterRoutines, trainingSafety, trainingSources, aerobicGuidance } from './routines.ts';
 
 export const MAX_PROGRAMS = 100;
 export const MAX_DAYS = 30;

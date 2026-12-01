@@ -1,5 +1,5 @@
 import {
-  aerobicGuidance, alternativesFor, changeRest, correctWorkoutDate, dateKey, dayForToday, deleteProgram, displayLoad, duplicateProgram, exerciseType, programDaysLogged, trainingSafety,
+  aerobicGuidance, alternativesFor, changeRest, correctWorkoutDate, dateKey, dayForToday, deleteProgram, displayLoad, duplicateProgram, exerciseType, programDaysLogged, trainingSafety, trainingSources,
   emptyTraining, finishWorkout, formatClock, fullDate, makeProgram, parseLoad, parseReps, removeWorkoutLog,
   restRemaining, sameWorkspaceValue, saveProgram, setWorkoutExercise, setWorkoutLog, startWorkout, starterRoutines,
   updatePastSet, workoutShareContent, workoutShareFields, workoutTotals, type WeightUnit, type WorkoutShareField,
@@ -76,6 +76,8 @@ export function Training({ view }: { view: string | null }) {
               <Button secondary onClick={() => setEditing({ draft: makeProgram(id, template) })}>{template.name}</Button>
             </div>)}
             <p>{aerobicGuidance}</p><a href={link('progress')}>Log activity minutes</a>
+            <details><summary>Training references</summary><ul>{trainingSources.map(source =>
+              <li key={source.url}><a href={source.url} target="_blank" rel="noreferrer">{source.title}</a></li>)}</ul></details>
           </div></Panel>
         </div>
       </div>}
@@ -111,7 +113,7 @@ function Session({ data, unit, transact }: { data: TrainingData; unit: WeightUni
     <Rest workout={workout} transact={transact} />
     {workout.exercises.map(exercise => {
       const lastSet = previous.get(exercise.name.trim().toLowerCase())?.sets.at(exercise.logged.length);
-      return <Panel key={workout.id + exercise.id} title={exercise.name}>
+      return <Panel key={workout.id + exercise.id + exercise.name} title={exercise.name}>
       {exerciseType(exercise.name) && <p>{exerciseType(exercise.name)}</p>}
       <p>{exercise.logged.length} of {exercise.sets} planned sets · {exercise.reps} target reps</p>
       {lastSet && <p>Previous set · {lastSet.reps} reps · {displayLoad(lastSet.grams, unit)} {unit}</p>}

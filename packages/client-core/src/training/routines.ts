@@ -1,5 +1,9 @@
 // Original adult general-fitness templates informed by ACSM's 2026 position stand
 // and the HHS Physical Activity Guidelines, 2nd edition, chapters 4 and 7.
+export const trainingSources = [
+  { title: 'ACSM resistance training guidance for healthy adults', url: 'https://acsm.org/resistance-training-guidelines-update-2026/' },
+  { title: 'HHS Physical Activity Guidelines, 2nd edition', url: 'https://odphp.health.gov/sites/default/files/2019-09/Physical_Activity_Guidelines_2nd_edition.pdf' },
+] as const;
 export const trainingSafety = 'Warm up with easy movement and a light practice set. Rest longer if needed. Stop a movement that causes sharp or worsening pain. Ask a clinician to adapt training around an injury or activity restriction.';
 export const aerobicGuidance = 'If you are starting out, try 5–10 minutes of comfortable walking or cycling. Build time gradually. At a moderate effort you can talk but singing is difficult. A longer-term adult goal is 150 minutes of moderate aerobic activity per week.';
 
@@ -11,7 +15,7 @@ const foundation = [
 export const starterRoutines = [
   {
     level: 'Beginner', name: 'Chair and light-weight foundations', equipment: 'Sturdy chair, wall and a light weight',
-    guidance: 'For a first routine or a return after a break. Start with one set per movement on two spaced days. For rows, log reps per side. Use a comfortable range and finish with several reps in reserve. When sessions feel easy and you have recovered, try one more rep.',
+    guidance: 'Start with one set per movement on two spaced days. Brace the chair against a wall. For rows, support one hand and log reps per side. Enter zero load for bodyweight movements. Finish with several reps in reserve. When sessions feel easy and you have recovered, try one more rep.',
     days: [[1, 'Foundations A', foundation], [4, 'Foundations B', foundation]],
   },
   {
@@ -36,11 +40,11 @@ export const starterRoutines = [
 ] as const;
 
 const movements = [
-  { type: 'Squat', names: ['Chair sit-to-stand', 'Back squat', 'Goblet squat', 'Front squat', 'Leg press'] },
-  { type: 'Horizontal push', names: ['Wall push-up', 'Barbell bench press', 'Dumbbell bench press', 'Machine chest press', 'Push-up'] },
-  { type: 'Horizontal pull', names: ['Supported one-arm row', 'Barbell row', 'One-arm dumbbell row', 'Seated cable row', 'Chest-supported dumbbell row'] },
+  { type: 'Squat', names: ['Chair sit-to-stand', 'Hand-assisted chair stand', 'Back squat', 'Goblet squat', 'Front squat', 'Leg press'] },
+  { type: 'Horizontal push', names: ['Wall push-up', 'Wall push-up with feet closer to wall', 'Barbell bench press', 'Dumbbell bench press', 'Machine chest press', 'Push-up'] },
+  { type: 'Horizontal pull', names: ['Supported one-arm row', 'Light supported one-arm row', 'Barbell row', 'One-arm dumbbell row', 'Seated cable row', 'Chest-supported dumbbell row'] },
   { type: 'Hip hinge', names: ['Romanian deadlift', 'Dumbbell Romanian deadlift', 'Barbell Romanian deadlift'] },
-  { type: 'Hip extension', names: ['Glute bridge', 'Hip thrust'] },
+  { type: 'Hip extension', names: ['Glute bridge', 'Standing supported hip extension', 'Hip thrust'] },
   { type: 'Vertical push', names: ['Dumbbell shoulder press', 'Seated barbell overhead press', 'Machine shoulder press'] },
   { type: 'Vertical pull', names: ['Lat pulldown', 'Assisted pull-up'] },
   { type: 'Single-leg strength', names: ['Reverse lunge', 'Split squat', 'Step-up'] },
@@ -56,5 +60,12 @@ function movementFor(name: string) {
 export function exerciseType(name: string) { return movementFor(name)?.type; }
 
 export function alternativesFor(name: string): readonly string[] {
-  return movementFor(name)?.names.filter(item => item.toLowerCase() !== name.trim().toLowerCase()) ?? [];
+  const group = movementFor(name);
+  if (!group) return [];
+  const key = name.trim().toLowerCase();
+  // Foundation movements have an easier variation with the same home equipment.
+  const beginnerPair = group.names.slice(0, 2);
+  const isFoundation = foundation.some(([exercise]) => exercise === group.names[0]) &&
+    beginnerPair.some(variation => variation.toLowerCase() === key);
+  return (isFoundation ? beginnerPair : group.names).filter(item => item.toLowerCase() !== key);
 }

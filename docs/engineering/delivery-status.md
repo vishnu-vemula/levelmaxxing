@@ -5,14 +5,14 @@ This ledger tracks the native app against the [full release register](../product
 | Requirement | Native app and API | Release work still open |
 |---|---|---|
 | F01 · Identity, onboarding and preferences | Firebase email sign-in, account creation and reset screens, encrypted session vault, verified UID-to-account mapping, four-step onboarding, optional calorie target and kg/lb. Today has week and month browsing with diary navigation. | Live Firebase Email/Password and claim provisioning, hosted account binding, revocation, locale and week-start settings, and native calendar acceptance. |
-| F02 · Training programs | Starter and manual programs, exercise edits, weekday schedule, duplication, activation and substitution. | Immutable program versions, future-dated activation, reviewed content and equipment-based recommendations. |
+| F02 · Training programs | Beginner, intermediate and advanced strength templates, manual programs, exercise edits, weekday schedule, duplication, activation and movement substitutions. | Immutable program versions, future-dated activation, professional content review and equipment-based recommendations. |
 | F03 · Workout execution | Start and resume, edit sets and load, deadline-based rest timer, substitutions, history, date corrections, field-by-field recap sharing and reversible archive. | Native history and share sheet acceptance, progression proposals, retention approval and verified Watch phone handoff. |
 | F04 · Nutrition diary | Dated entries, editable quantities and meal groups, macro totals, target view, copy individual foods or meals to a chosen date and meal, and a record-level archive. | Native offline copy acceptance, licensed catalog packs, unbounded active logging and hosted archive verification. |
-| F05 · Food input | Manual entry, package label transcription and validated typed barcode matching against personal logs. | Camera scanning, catalog lookup, OCR, photo and plain-text estimation. |
+| F05 · Food input | USDA ingredient search, offline staples, manual entry, package label transcription and validated typed barcode matching against personal logs. | Live USDA verification, packaged product lookup, camera scanning, OCR, photo and plain-text estimation. |
 | F06 · Recipes | Ingredient nutrition, serving calculations, recipe editing, duplicates, sharing and logging portions. | Versioning, secure import and shared recipe access. |
 | F07 · Check-ins | Dated sleep, appetite, energy and notes, history and corrections. | Reviewed coaching rules, proposal acceptance and effective dates. |
 | F08 · Coaching | Daily review derived from training, food and check-ins. | AI provider, jobs, quotas, review and proposal acceptance. |
-| F09 · Progress and activity | Synced weight, trend and history views, workout history, manual activity and check-ins. | Physical device verification, weight corrections, advanced analytics and progress media. |
+| F09 · Progress and activity | Synced weight, trend and history views, recent program days, activity minutes by type, workout history, manual activity and check-ins. | Physical device verification, weight corrections, advanced analytics and progress media. |
 | F10 · Cycle | Release interaction and architecture design. | Consent, encrypted storage, privacy validation and export/deletion. |
 | F11 · Grocery prices | Editable grocery lists and user-entered store price observations. | Retailer feeds, locale/currency policy, freshness and attribution. |
 | F12 · Exercise content and lessons | Versioned participant API for the original guides with search, detail, offline fallback and existing bookmarks. | Full catalog, media, rights, content reviews and publishing. |
@@ -20,6 +20,16 @@ This ledger tracks the native app against the [full release register](../product
 | F14 · Platform integrations | Existing SwiftUI Watch companion and tested account-bound rest model. | iPhone responder, physical pairing, Apple Health, Health Connect, Samsung, Strava and Live Activities. |
 | F15 · Paid access and data control | Server-checked roles, encrypted local storage, and fresh-auth export of current workspace records, confirmed weights and paginated archive records. | Billing, restoration, webhooks, processor/export scope, erasure, backup and recovery rehearsals. |
 | F16 · Operations | Existing React operator console with service health, staff verification and Firebase TOTP flow. | Production MFA, web proxy, operator data access, publishing and audit. |
+
+## Food catalog and exercise programs · 1 December 2026
+
+F02–F05 and F09 now include beginner, intermediate and advanced strength templates, training-day and activity-type tracking, and portion-reviewed USDA food lookup in the participant web and React Native apps. The app uses original routines for general adult fitness, with effort, rest, equipment and progression guidance. The specific schedules are implementation choices. [ACSM resistance training position stand summary](https://acsm.org/resistance-training-guidelines-update-2026/) · [HHS physical activity guidelines, chapters 4 and 7](https://odphp.health.gov/sites/default/files/2019-09/Physical_Activity_Guidelines_2nd_edition.pdf)
+
+| Check | Observed evidence | Open verification |
+|---|---|---|
+| Food lookup and diary | Shared journey tests exercised the authenticated route, injected USDA adapter, missing nutrients, true zero, cancellation, portion scaling, provenance and account workspace save. The Node HTTP handler returned 401, 400 and 200 over an isolated Windows pipe. Independent privacy review checked the client trigger, outbound fields, redaction and error handling. | A keyed live USDA search from the deployed runtime. Packaged products and Indian prepared dishes may need package labels or user recipes. |
+| Training and activity | All three templates round-tripped through v1 with completed workouts. Date-window and duplicate-day tests passed. A headless Edge fixture clicked through selecting and weighing a food, online search with a fixture response, finishing a beginner workout and logging activity minutes. | Physical device sessions, hosted cross-device sync and professional exercise content review. |
+| Build and regression | Cached tools passed the workspace TypeScript checks and dependency boundaries. Web production and Android/iOS JavaScript bundles built. The broad TypeScript suite passed 117 of 140 cases. The other 23 rely on TCP loopback, which Windows denied, including two that surfaced as fallback-state assertions. | The standard signed-in TCP browser journey and a full suite run on a loopback-enabled host. |
 
 ## Participant web · 29 November 2026
 
