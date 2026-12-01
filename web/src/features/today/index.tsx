@@ -11,7 +11,9 @@ export function Today({ day }: { day: string | null }) {
   const [period, setPeriod] = useState<CalendarPeriod>('week');
   const profile = useWorkspace('profile').value;
   const training = useWorkspace('training').value;
-  const nutrition = useWorkspace('nutrition').value;
+  const { value: nutrition, status: nutritionStatus } = useWorkspace('nutrition');
+  const diaryStatus = nutritionStatus === 'unavailable' || (!nutrition && nutritionStatus === 'offline')
+    ? 'Diary unavailable' : !nutrition && (nutritionStatus === 'loading' || nutritionStatus === 'syncing') ? 'Opening diary' : undefined;
   const journal = useWorkspace('journal').value;
   const { entries } = useProgress();
   const counts = useMemo(() => calendarLogDays({ training, nutrition, journal, weights: entries }), [training, nutrition, journal, entries]);
@@ -33,7 +35,9 @@ export function Today({ day }: { day: string | null }) {
       </div>
     </section>
     <div className="overview">
-      <a className="metric" href={link('nutrition', { date })}><span>Nutrition</span><strong>{Math.round(macros.calories).toLocaleString()} <small>kcal</small></strong><span>{profile?.calories ? 'of ' + profile.calories.toLocaleString() + ' kcal target' : (actual?.food ?? 0) + ' food entries'}</span></a>
+      <a className="metric" href={link('nutrition', { date })}><span>Nutrition</span>{diaryStatus
+        ? <strong>{diaryStatus}</strong>
+        : <><strong>{Math.round(macros.calories).toLocaleString()} <small>kcal</small></strong><span>{profile?.calories ? 'of ' + profile.calories.toLocaleString() + ' kcal target' : (actual?.food ?? 0) + ' food entries'}</span></>}</a>
       <a className="metric" href={link('progress')}><span>Body weight</span><strong>{weight ? formatWeight(weight.grams, profile?.units) : '—'}</strong><span>{weight ? weight.state === 'pending' ? 'Waiting to sync' : 'Recorded on this day' : 'Log a weigh-in'}</span></a>
       <a className="metric" href={link('check-in', { date })}><span>Check-in</span><strong>{actual?.checkIns ? 'Logged' : 'Open'}</strong><span>Sleep, energy and appetite</span></a>
     </div>

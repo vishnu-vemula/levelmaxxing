@@ -13,11 +13,11 @@ export function createMobileServices() {
     openWorkspaceStore,
     createMeasurementId: randomUUID,
     connectWorkspace(environment: AuthEnvironment, accessToken: string) {
-      const publishableKey = environment.mode === 'cloud' ? environment.publishableKey : undefined;
+      const publishableKey = environment.publishableKey;
       return createWorkspaceTransport(createApiRequester(environment.api, accessToken, publishableKey));
     },
     connectProgress(environment: AuthEnvironment, accessToken: string) {
-      const publishableKey = environment.mode === 'cloud' ? environment.publishableKey : undefined;
+      const publishableKey = environment.publishableKey;
       return createProgressTransport(createApiRequester(environment.api, accessToken, publishableKey));
     },
   };

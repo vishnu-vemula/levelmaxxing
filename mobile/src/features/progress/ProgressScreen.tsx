@@ -45,11 +45,15 @@ export function ProgressScreen() {
       {tabs.map(label => <Pill key={label} label={label} role="tab" selected={tab === label} onPress={() => setTab(label)} />)}
     </View>
     {tab === 'Body' && <WeightLog key={unit} unit={unit} />}
-    {tab === 'Training' && (training.status === 'loading'
+    {tab === 'Training' && (training.status === 'unavailable' || (!training.value && training.status === 'offline')
+      ? <Notice>Your training history is unavailable.</Notice>
+      : training.status === 'loading' || (!training.value && training.status === 'syncing')
       ? <ActivityIndicator color={colors.focus} accessibilityLabel="Opening training history" />
       : <TrainingStats history={training.value?.history ?? []} unit={unit} onHistory={() =>
         router.push({ pathname: '/workout', params: { view: 'history' } })} />)}
-    {tab === 'Activity' && (journal.status === 'loading'
+    {tab === 'Activity' && (journal.status === 'unavailable' || (!journal.value && journal.status === 'offline')
+      ? <Notice>Your activity history is unavailable.</Notice>
+      : journal.status === 'loading' || (!journal.value && journal.status === 'syncing')
       ? <ActivityIndicator color={colors.focus} accessibilityLabel="Opening activity history" />
       : <ActivityStats activities={journal.value?.activities ?? []} onOpen={() => router.push('/check-in')} />)}
   </Screen>;

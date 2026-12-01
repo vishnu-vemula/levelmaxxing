@@ -18,17 +18,21 @@ type Session = {exportId: string; startedAt: string; request: ApiRequester};
 export function AccountExportScreen() {
   const {environment, session, confirmIdentity} = useAccount();
   const params = useLocalSearchParams<{archive?: string}>();
+  const router = useRouter();
+  if (!session.accessToken) return <Screen title="Data export" onBack={() => router.replace('/settings')}>
+    <Notice>Reconnect your account to export synced records.</Notice>
+  </Screen>;
   const archive = parseWorkspaceHistoryKind(params.archive);
-  return <ExportFlow archive={archive} key={`${environment.mode}|${environment.api}|${session.accountId}|${archive ?? 'active'}`} environment={environment} confirmIdentity={confirmIdentity} />;
+  return <ExportFlow archive={archive} key={`${environment.mode}|${environment.api}|${session.accountId}|${archive ?? 'active'}`} environment={environment} google={session.method === 'google'} confirmIdentity={confirmIdentity} />;
 }
 
-function ExportFlow({environment, confirmIdentity, archive}: {
+function ExportFlow({environment, confirmIdentity, archive, google}: {
+  google: boolean;
   archive?: WorkspaceHistoryKind;
   environment: ReturnType<typeof useAccount>['environment'];
   confirmIdentity: (password: string) => Promise<string>;
 }) {
   const router = useRouter();
-  const cloud = environment.mode === 'cloud';
   const [password, setPassword] = useState('');
   const [failure, setFailure] = useState('');
   const [busy, setBusy] = useState(false);
@@ -58,7 +62,7 @@ function ExportFlow({environment, confirmIdentity, archive}: {
         setPassword('');
         const accessToken = await confirmIdentity(enteredPassword);
         if (!isCurrent()) return;
-        const publishableKey = environment.mode === 'cloud' ? environment.publishableKey : undefined;
+        const publishableKey = environment.publishableKey;
         exportSession = {
           exportId: exportSession?.exportId ?? randomUUID(),
           startedAt: exportSession?.startedAt ?? new Date().toISOString(),
@@ -95,8 +99,8 @@ function ExportFlow({environment, confirmIdentity, archive}: {
     } catch (error) {
       if (!isCurrent()) return;
       if (error instanceof ApiFailure && error.status === 403 && error.code === 'recent_authentication_required') {
-        setNeedsConfirmation(cloud);
-        setFailure(cloud ? 'Confirm your password to continue this export.' : 'Sign in again before exporting your data.');
+        setNeedsConfirmation(true);
+        setFailure(google ? 'Confirm with Google to continue this export.' : 'Confirm your password to continue this export.');
       } else if (error instanceof ApiFailure && error.status === 410) {
         current.current = null;
         setNeedsConfirmation(false);
@@ -109,8 +113,8 @@ function ExportFlow({environment, confirmIdentity, archive}: {
         setFailure('This account cannot export data. Confirm you are signed in to the right account.');
       } else if (error instanceof ApiFailure && error.code === 'history_unavailable') {
         setFailure('Archived records are unavailable on this server.');
-      } else if ((!previous || confirmAgain) && cloud && !(error instanceof ApiFailure)) {
-        setFailure('Identity confirmation failed. Check your password and connection, then try again.');
+      } else if ((!previous || confirmAgain) && !(error instanceof ApiFailure)) {
+        setFailure('Identity confirmation failed. Check your sign-in and connection, then try again.');
       } else {
         setFailure(previous
           ? 'The next page could not be loaded. The current page is still available. Check your connection and try again.'
@@ -148,9 +152,9 @@ function ExportFlow({environment, confirmIdentity, archive}: {
       </>}
     </Card>
     {download === undefined ? <Card>
-      {cloud && <Field label="Confirm your password" autoComplete="current-password" textContentType="password"
+      {!google && <Field label="Confirm your password" autoComplete="current-password" textContentType="password"
         secureTextEntry editable={!busy} value={password} onChangeText={setPassword} />}
-      <Action title={busy ? 'Preparing export…' : 'Prepare export'} disabled={busy || (cloud && password.length === 0)}
+      <Action title={busy ? 'Preparing export…' : google ? 'Confirm with Google' : 'Prepare export'} disabled={busy || (!google && password.length === 0)}
         onPress={() => { void loadPage(); }} />
     </Card> : <Card>
       <SectionTitle>Export page {download.index}</SectionTitle>
@@ -159,10 +163,10 @@ function ExportFlow({environment, confirmIdentity, archive}: {
       {download.parts.map((contents, index) => <Action key={index} title={download.parts.length === 1 ? 'Share this page as JSON' : `Share part ${index + 1} of ${download.parts.length}`}
         disabled={busy} onPress={() => confirmShare(contents)} />)}
       {download.next && current.current && <>
-        {needsConfirmation && cloud && <Field label="Confirm your password again" autoComplete="current-password" textContentType="password"
+        {needsConfirmation && !google && <Field label="Confirm your password again" autoComplete="current-password" textContentType="password"
           secureTextEntry editable={!busy} value={password} onChangeText={setPassword} />}
         <Action title={busy ? 'Loading records…' : 'Load next page'}
-          disabled={busy || (needsConfirmation && password.length === 0)} onPress={() => { void loadPage(download, needsConfirmation); }} />
+          disabled={busy || (needsConfirmation && !google && password.length === 0)} onPress={() => { void loadPage(download, needsConfirmation); }} />
       </>}
       <Action title="Close this export" subtle disabled={busy} onPress={() => {
         current.current = null;

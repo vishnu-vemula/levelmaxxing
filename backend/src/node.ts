@@ -2,6 +2,7 @@ import {createCloudApp, readCloudConfig} from './cloud.ts';
 import {createLocalApp, createLocalFirebaseApp} from './local.ts';
 import {createNodeServer} from './platform/node-http.ts';
 import type {AppDependencies} from './app.ts';
+import {createUsdaFoodSearch} from './platform/usda.ts';
 
 const env = process.env;
 const port = Number(env.LEVELMAXING_PORT ?? 4321);
@@ -10,7 +11,9 @@ const log: NonNullable<AppDependencies['log']> = record => console.info(JSON.str
 
 function handler() {
   const origin = env.LEVELMAXING_ALLOWED_ORIGIN;
+  const foodCatalog = env.USDA_FDC_API_KEY ? createUsdaFoodSearch(env.USDA_FDC_API_KEY) : undefined;
   if (env.LEVELMAXING_MODE === 'local') return createLocalApp({
+    ...(foodCatalog ? {foodCatalog} : {}),
     participantToken: env.LEVELMAXING_LOCAL_TOKEN ?? '',
     ...(env.LEVELMAXING_LOCAL_SECOND_TOKEN === undefined ? {} : {secondParticipantToken: env.LEVELMAXING_LOCAL_SECOND_TOKEN}),
     ...(env.LEVELMAXING_LOCAL_OPERATOR_TOKEN === undefined ? {} : {operatorToken: env.LEVELMAXING_LOCAL_OPERATOR_TOKEN}),
@@ -22,6 +25,7 @@ function handler() {
     log,
   });
   if (env.LEVELMAXING_MODE === 'local-firebase') return createLocalFirebaseApp({
+    ...(foodCatalog ? {foodCatalog} : {}),
     firebaseProjectId: env.FIREBASE_PROJECT_ID ?? '',
     ...(origin === undefined ? {} : {allowedOrigin: origin}),
     log,

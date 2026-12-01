@@ -30,7 +30,7 @@ export function LibraryScreen() {
   const saved = new Set(journal.bookmarks);
   const { api } = environment;
   const { accessToken } = session;
-  const publishableKey = environment.mode === 'cloud' ? environment.publishableKey : undefined;
+  const publishableKey = environment.publishableKey;
   const transport = useMemo(
     () => accessToken ? createLibraryTransport(createApiRequester(api, accessToken, publishableKey)) : null,
     [accessToken, api, publishableKey],

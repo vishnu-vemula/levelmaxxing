@@ -57,7 +57,7 @@ android {
 
 if (!useMetro) {
     androidComponents.onVariants(androidComponents.selector().withBuildType('debug')) {
-        // Local sign-in uses the JavaScript development flag even when the bundle is embedded.
+        // Only debug bundles can use an API forwarded over USB.
         tasks.named('createBundleDebugJsAndAssets', com.facebook.react.tasks.BundleHermesCTask) {
             devEnabled.set(true)
         }
@@ -66,7 +66,8 @@ if (!useMetro) {
 
 tasks.withType(com.facebook.react.tasks.BundleHermesCTask).configureEach {
     inputs.files(new File(mobileRoot, '.env.local'), new File(mobileRoot, 'babel.config.cjs'), new File(mobileRoot, 'metro.config.cjs'))
-    ['API_URL', 'ENABLE_LOCAL_AUTH', 'FIREBASE_API_KEY', 'FIREBASE_PROJECT_ID', 'FIREBASE_APP_ID',
+    inputs.files(new File(mobileRoot, 'android/app/google-services.json'))
+    ['API_URL', 'GOOGLE_WEB_CLIENT_ID', 'FIREBASE_API_KEY', 'FIREBASE_PROJECT_ID', 'FIREBASE_APP_ID',
         'SUPABASE_PUBLISHABLE_KEY'].each { key ->
         ['APP_PUBLIC_', 'EXPO_PUBLIC_'].each { prefix ->
             def name = "${prefix}${key}"
@@ -76,6 +77,9 @@ tasks.withType(com.facebook.react.tasks.BundleHermesCTask).configureEach {
 }
 
 dependencies {
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     implementation("com.facebook.react:react-android")
     implementation("com.facebook.react:hermes-android")
     implementation("net.zetetic:sqlcipher-android:4.20.0")

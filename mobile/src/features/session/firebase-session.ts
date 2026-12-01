@@ -1,7 +1,7 @@
 import { isUuid, objectValue } from '@levelmaxing/contracts';
 import { ApiFailure } from '../../platform/api.ts';
 
-export type Session = { accountId: string; accessToken: string | null };
+export type Session = { accountId: string; accessToken: string | null; method?: 'password' | 'google' };
 export type AuthStorage = {
   getItem(key: string): Promise<string | null>;
   setItem(key: string, value: string): Promise<void>;

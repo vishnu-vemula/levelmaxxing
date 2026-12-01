@@ -5,6 +5,7 @@ import {createBundledLibraryCatalog, createLibraryHandlers, type LibraryCatalog}
 import {createSyncHandlers, type CursorCodec, type SyncStore} from './features/sync/index.ts';
 import {createWorkspaceHandlers, type WorkspaceStore} from './features/workspace/index.ts';
 import {HttpProblem, json, problemResponse} from './platform/http.ts';
+import {foodSearchHandler, type FoodCatalog} from './features/food-catalog/index.ts';
 
 type RequestLog = { event: 'api.request'; requestId: string; route: string; status: number; durationMs: number };
 export type AppDependencies = {
@@ -14,6 +15,7 @@ export type AppDependencies = {
   workspaceStore?: WorkspaceStore;
   historyStore?: HistoryStore;
   libraryCatalog?: LibraryCatalog;
+  foodCatalog?: FoodCatalog;
   allowedOrigin?: string;
   log?: (record: RequestLog) => void;
 };
@@ -30,7 +32,7 @@ function withCors(response: Response, origin: string | null, allowed: string | u
   return response;
 }
 
-export function createApp({verifyIdentity, syncStore, cursorCodec, workspaceStore, historyStore, libraryCatalog = createBundledLibraryCatalog(), allowedOrigin, log}: AppDependencies) {
+export function createApp({verifyIdentity, syncStore, cursorCodec, workspaceStore, historyStore, libraryCatalog = createBundledLibraryCatalog(), foodCatalog, allowedOrigin, log}: AppDependencies) {
   if (allowedOrigin && (!URL.canParse(allowedOrigin) || new URL(allowedOrigin).origin !== allowedOrigin)) {
     throw new Error('Set the allowed origin without a path or trailing slash.');
   }
@@ -54,6 +56,7 @@ export function createApp({verifyIdentity, syncStore, cursorCodec, workspaceStor
     ['/v1/account/export/history', {method: 'GET', grant: 'recent-participant', handler: history.page}],
     ['/v1/account/export', {method: 'GET', grant: 'recent-participant', handler: accountExport.read}],
     ['/v1/library', {method: 'GET', grant: 'participant', handler: library.list}],
+    ['/v1/foods/search', {method: 'POST', grant: 'participant', handler: foodSearchHandler(foodCatalog)}],
     ['/v1/library/guide', {method: 'GET', grant: 'participant', handler: library.read}],
     ['/v1/admin/access', {method: 'GET', grant: 'operator', handler: () => json({role: 'operator'})}],
   ]);

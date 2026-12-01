@@ -28,7 +28,7 @@ const weightMessages = {
 export function SettingsScreen() {
   const colors = useTheme();
   const router = useRouter();
-  const { environment, session, signOut } = useAccount();
+  const { session, signOut } = useAccount();
   const profile = useWorkspace('profile');
   const training = useWorkspace('training');
   const nutrition = useWorkspace('nutrition');
@@ -85,7 +85,7 @@ export function SettingsScreen() {
         <Mascot tone="sun" size={72} />
         <View style={styles.accountCopy}>
           <SectionTitle>{value?.name || 'Your account'}</SectionTitle>
-          <Notice>{environment.mode === 'local' ? 'Development account' : session.accessToken ? 'Firebase account' : 'Firebase account · offline'}</Notice>
+          <Notice>{session.accessToken ? 'Firebase account' : 'Firebase account · offline'}</Notice>
         </View>
       </View>
       {value?.goal && <Notice>{[value.goal, value.experience, latest && formatWeight(latest.grams, units)].filter(Boolean).join(' · ')}</Notice>}

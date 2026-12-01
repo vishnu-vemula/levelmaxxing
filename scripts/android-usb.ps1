@@ -1,4 +1,4 @@
-param([switch]$SkipBuild)
+param([ValidateRange(1,65535)][int]$ApiPort = 4001)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -93,24 +93,41 @@ try {
     }
     $serial = $devices[0]
 
-    if (!$SkipBuild) {
-        $gradle = Join-Path $root 'mobile/android/gradlew.bat'
-        if (!(Test-Path -LiteralPath $gradle -PathType Leaf)) { throw 'The mobile/android project is missing.' }
-        Install-WorkspaceDependencies
-        $abi = (Invoke-Checked $adb @('-s', $serial, 'shell', 'getprop', 'ro.product.cpu.abi') | Out-String).Trim()
-        if ($abi -notin 'arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86') { throw "Unsupported Android CPU architecture: $abi." }
-        Write-Host "Building the Android debug APK for $abi with Gradle."
-        $previousApi = $env:APP_PUBLIC_API_URL
-        $previousAuth = $env:APP_PUBLIC_ENABLE_LOCAL_AUTH
-        try {
-            $env:APP_PUBLIC_API_URL = 'http://127.0.0.1:4321'
-            $env:APP_PUBLIC_ENABLE_LOCAL_AUTH = '1'
-            Invoke-Checked $gradle @('-p', (Split-Path -Parent $gradle), ':app:assembleDebug',
-                "-PreactNativeArchitectures=$abi", '-PlevelmaxingUseMetro=false')
-        } finally {
-            $env:APP_PUBLIC_API_URL = $previousApi
-            $env:APP_PUBLIC_ENABLE_LOCAL_AUTH = $previousAuth
+    $project = node.exe --env-file-if-exists=mobile/.env.local -p "process.env.APP_PUBLIC_FIREBASE_PROJECT_ID || process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID || ''"
+    if ($LASTEXITCODE -ne 0 -or $project -notmatch '^[a-z][a-z0-9-]{4,28}[a-z0-9]$') {
+        throw 'Configure the Firebase project in mobile/.env.local before building.'
+    }
+    $endpoint = "http://127.0.0.1:$ApiPort"
+    $healthUrl = "$endpoint/healthz"
+    $existing = try { Invoke-WebRequest -Uri $healthUrl -UseBasicParsing -TimeoutSec 2 } catch { $null }
+    if ($existing) {
+        if ($existing.Headers['X-Levelmaxing-Firebase-Project'] -ne $project) {
+            throw "The service on port $ApiPort could not be identified as the Firebase API for this project. Restart the local Firebase API with this checkout or choose another -ApiPort."
         }
+    } else {
+        $jobs += Start-Job -ArgumentList $root, $ApiPort, $project -ScriptBlock {
+            param($RepoRoot, $Port, $ProjectId)
+            Set-Location -LiteralPath $RepoRoot
+            $env:LEVELMAXING_MODE = 'local-firebase'
+            $env:LEVELMAXING_PORT = [string]$Port
+            $env:FIREBASE_PROJECT_ID = $ProjectId
+            node.exe backend/src/node.ts
+        }
+        Wait-ForLocalService $jobs[-1] $healthUrl ('{"event":"api.listening","port":' + $ApiPort + '}')
+    }
+    $gradle = Join-Path $root 'mobile/android/gradlew.bat'
+    if (!(Test-Path -LiteralPath $gradle -PathType Leaf)) { throw 'The mobile/android project is missing.' }
+    Install-WorkspaceDependencies
+    $abi = (Invoke-Checked $adb @('-s', $serial, 'shell', 'getprop', 'ro.product.cpu.abi') | Out-String).Trim()
+    if ($abi -notin 'arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86') { throw "Unsupported Android CPU architecture: $abi." }
+    Write-Host "Building the Android debug APK for $abi with Gradle."
+    $previousApi = $env:APP_PUBLIC_API_URL
+    try {
+        $env:APP_PUBLIC_API_URL = $endpoint
+        Invoke-Checked $gradle @('-p', (Split-Path -Parent $gradle), ':app:assembleDebug',
+            "-PreactNativeArchitectures=$abi", '-PlevelmaxingUseMetro=false')
+    } finally {
+        $env:APP_PUBLIC_API_URL = $previousApi
     }
     $outputDirectory = Join-Path $root 'mobile/android/app/build/outputs/apk/debug'
     $apk = Join-Path $outputDirectory 'app-debug.apk'
@@ -126,29 +143,18 @@ try {
     Write-Host 'Android confirmed the APK is installed.'
 
     # ADB reverse preserves the phone's HTTP Host header. Match the backend listener port.
-    $apiPort = 4321
     $null = Invoke-Checked $adb @('-s', $serial, 'reverse', "tcp:$apiPort", "tcp:$apiPort")
 
-    Invoke-Checked node.exe @('scripts/create-local-access.mjs')
-    $jobs += Start-Job -ArgumentList $root, $apiPort -ScriptBlock {
-        param($RepoRoot, $Port)
-        Set-Location -LiteralPath $RepoRoot
-        $env:LEVELMAXING_MODE = 'local'
-        $env:LEVELMAXING_PORT = [string]$Port
-        node.exe --env-file=.local/access.env backend/src/node.ts
-    }
-    Wait-ForLocalService $jobs[0] "http://127.0.0.1:$apiPort/healthz" ('{"event":"api.listening","port":' + $apiPort + '}')
     if ($needsMetro) {
         $metroPort = Get-LocalPort
         $null = Invoke-Checked $adb @('-s', $serial, 'reverse', 'tcp:8081', "tcp:$metroPort")
-        $jobs += Start-Job -ArgumentList $root, $metroPort -ScriptBlock {
-            param($RepoRoot, $Port)
+        $jobs += Start-Job -ArgumentList $root, $metroPort, $endpoint -ScriptBlock {
+            param($RepoRoot, $Port, $Endpoint)
             Set-Location -LiteralPath (Join-Path $RepoRoot 'mobile')
-            $env:APP_PUBLIC_API_URL = 'http://127.0.0.1:4321'
-            $env:APP_PUBLIC_ENABLE_LOCAL_AUTH = '1'
+            $env:APP_PUBLIC_API_URL = $Endpoint
             node.exe scripts/metro.cjs start --port $Port
         }
-        Wait-ForLocalService $jobs[1] "http://127.0.0.1:$metroPort/status"
+        Wait-ForLocalService $jobs[-1] "http://127.0.0.1:$metroPort/status"
     }
 
     $launch = @(Invoke-Checked $adb @('-s', $serial, 'shell', 'am', 'start', '-W', '-a',
@@ -162,8 +168,8 @@ try {
         throw "Could not confirm the Levelmaxing process after launch. $($_.Exception.Message)"
     }
     if (!($running -match '^\d+(\s+\d+)*\s*$')) { throw 'Android did not report a running Levelmaxing process after launch.' }
-    Write-Host 'APK installed and Android activity started. Use the participant token in .local/access.env to sign in.'
-    $null = Read-Host 'Press Enter after testing to stop the local test services'
+    Write-Host 'APK installed and Android activity started. Sign in with Firebase.'
+    if ($jobs.Count) { $null = Read-Host 'Press Enter after testing to stop the local test services' }
 } finally {
     $jobs | Stop-Job -ErrorAction SilentlyContinue
     $jobs | Remove-Job -Force -ErrorAction SilentlyContinue

@@ -11,6 +11,8 @@ import { displayAmount, findBarcode, fullDate, labelNutrition, macroForm, mealNa
 import { Body, DraftNotice, FoodAction, FoodError, FoodField, FoodTitle, MacroBoard, MacroFields, foodLayout } from './ui.tsx';
 import { useNutritionSave } from './useSave.ts';
 import { emptyNutrition, NutritionLoading } from './workspace.tsx';
+import type { FoodSeed } from '@levelmaxing/client-core/nutrition/catalog';
+import { FoodCatalog } from './FoodCatalog.tsx';
 
 type Mode = 'recent' | 'manual' | 'label' | 'description' | 'barcode';
 type LabelBasis = 'serving' | '100 g' | '100 ml';
@@ -53,7 +55,7 @@ function FoodEditor({ value, save, requestedDate, defaultMeal, currentEntry, cur
   const [recipe] = useState(currentRecipe);
   const [date] = useState(requestedDate);
   const [mode, setMode] = useState<Mode>(entry ? 'manual' : initialMode);
-  const [nutritionSource, setNutritionSource] = useState(entry);
+  const [nutritionSource, setNutritionSource] = useState<FoodSeed | undefined>(entry);
   const [name, setName] = useState(entry?.name ?? '');
   const [query, setQuery] = useState('');
   const [barcode, setBarcode] = useState('');
@@ -86,7 +88,7 @@ function FoodEditor({ value, save, requestedDate, defaultMeal, currentEntry, cur
     setSource(nextMode === 'description' ? 'Your estimated nutrition' : 'Manual entry');
   }
 
-  function reuse(row: FoodLog) {
+  function reuse(row: FoodSeed) {
     setName(row.name);
     setMacros(macroForm(row.macros));
     setMode('manual');
@@ -183,6 +185,7 @@ function FoodEditor({ value, save, requestedDate, defaultMeal, currentEntry, cur
       {modes.map(({ type, label }) => <FoodAction key={type} title={label} selected={mode === type} onPress={() => newMode(type)} />)}
     </View>}
     {mode === 'recent' && !recipe && <>
+      <FoodCatalog choose={reuse} />
       <FoodField label="Search foods you’ve logged" value={query} onChangeText={setQuery} maxLength={120} />
       <SectionTitle>{query.trim() ? 'Matches' : 'Recent foods'}</SectionTitle>
       {recent.length === 0 && <Card>

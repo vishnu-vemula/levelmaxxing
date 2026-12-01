@@ -1,9 +1,9 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-native';
 import { AccountSetupPending, type AuthEnvironment, type AuthGateway, type Session } from './auth.ts';
-import { Action, BrandLockup, Card, Field, Mascot, Notice, Pill, Screen, SectionTitle, useTheme } from '../../shared/ui.tsx';
+import { Action, BrandLockup, Card, Field, Mascot, Notice, Pill, Screen, useTheme } from '../../shared/ui.tsx';
 
-type Credentials = { email: string; password: string; token: string };
+type Credentials = { email: string; password: string };
 type Account = {
   environment: AuthEnvironment;
   session: Session;
@@ -81,7 +81,7 @@ export function SessionBoundary({ children, configuration }: SessionBoundaryProp
   if (state.phase === 'failed') return (
     <Screen title="Account unavailable" accessory={<Mascot tone="sun" />}>
       <Card tone="primary">
-        <Notice>Your session could not be verified. Check your connection and try again.</Notice>
+        <Notice>Levelmaxing could not open your participant account. Check your connection and try again, or use another account.</Notice>
         <Action title="Try again" disabled={clearing} onPress={() => {
           setClearFailed(false);
           setState({ phase: 'loading' });
@@ -97,7 +97,7 @@ export function SessionBoundary({ children, configuration }: SessionBoundaryProp
       </Card>
     </Screen>
   );
-  if (!state.session) return <SignIn mode={environment.mode} gateway={gateway} onSession={session => {
+  if (!state.session) return <SignIn gateway={gateway} onSession={session => {
     setState({ phase: 'ready', session });
   }} />;
   const session = state.session;
@@ -105,7 +105,7 @@ export function SessionBoundary({ children, configuration }: SessionBoundaryProp
     environment,
     session,
     confirmIdentity: async (password) => {
-      const confirmed = environment.mode === 'local' ? session : await gateway.confirmIdentity?.(password);
+      const confirmed = await gateway.confirmIdentity(password);
       if (confirmed?.accountId !== session.accountId || !confirmed.accessToken) {
         throw new Error('The active account could not be confirmed.');
       }
@@ -141,12 +141,12 @@ function formError(form: Form, error: unknown): string {
 const titles = { signin: 'Welcome back.', create: 'Start leveling up.', reset: 'Reset password' };
 const actions = { signin: 'Sign in', create: 'Create account', reset: 'Send reset link' };
 
-function SignIn({ mode, gateway, onSession }: {
-  mode: AuthEnvironment['mode']; gateway: AuthGateway; onSession: (session: Session) => void;
+function SignIn({ gateway, onSession }: {
+  gateway: AuthGateway; onSession: (session: Session) => void;
 }) {
   const colors = useTheme();
   const [form, setForm] = useState<Form>('signin');
-  const [credentials, setCredentials] = useState<Credentials>({ email: '', password: '', token: '' });
+  const [credentials, setCredentials] = useState<Credentials>({ email: '', password: '' });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; kind: 'success' | 'error' | 'info' }>();
   const [showPassword, setShowPassword] = useState(false);
@@ -159,19 +159,20 @@ function SignIn({ mode, gateway, onSession }: {
     setShowPassword(false);
   }
 
-  const valid = mode === 'local' ? credentials.token.trim().length > 0
-    : credentials.email.trim().length > 0 && (form === 'reset' || credentials.password.length > 0);
+  const valid = credentials.email.trim().length > 0 && (form === 'reset' || credentials.password.length > 0);
 
-  async function submit() {
-    if (pending.current || !valid) return;
+  async function submit(useGoogle = false) {
+    if (pending.current || (useGoogle ? !gateway.signInGoogle : !valid)) return;
     pending.current = true;
     setBusy(true);
     setMessage(undefined);
     try {
-      if (form === 'reset' && gateway.resetPassword) {
+      if (useGoogle && gateway.signInGoogle) {
+        onSession(await gateway.signInGoogle());
+      } else if (form === 'reset') {
         await gateway.resetPassword(credentials.email);
         setMessage({ text: 'If an account matches this email, a reset link will arrive shortly.', kind: 'success' });
-      } else if (form === 'create' && gateway.createAccount) {
+      } else if (form === 'create') {
         onSession(await gateway.createAccount(credentials));
       } else {
         onSession(await gateway.signIn(credentials));
@@ -180,8 +181,11 @@ function SignIn({ mode, gateway, onSession }: {
       if (form === 'reset' && authErrorCode(error) === 'auth/user-not-found') {
         setMessage({ text: 'If an account matches this email, a reset link will arrive shortly.', kind: 'success' });
       } else if (error instanceof AccountSetupPending) {
-        changeForm('signin');
-        setMessage({ text: 'Your sign-in account was created. Levelmaxing access is still pending. Try signing in again shortly.', kind: 'info' });
+        setMessage({ text: 'Firebase signed in, but Levelmaxing could not open your participant account. Check your connection and retry.', kind: 'error' });
+      } else if (useGoogle && authErrorCode(error) === 'google/cancelled') {
+        setMessage(undefined);
+      } else if (useGoogle) {
+        setMessage({ text: 'Google sign-in could not finish. Try again or sign in with email.', kind: 'error' });
       } else {
         setMessage({ text: formError(form, error), kind: 'error' });
       }
@@ -197,36 +201,31 @@ function SignIn({ mode, gateway, onSession }: {
         <Text accessibilityRole="header" style={[styles.heading, { color: colors.text }]}>{titles[form]}</Text>
         <Mascot size={77} tone="sun" />
       </View>
-      {mode === 'cloud' && form !== 'reset' && (
+      {form !== 'reset' && (
         <View style={styles.choices}>
           <Pill label="Sign in" selected={form === 'signin'} disabled={busy} onPress={() => changeForm('signin')} />
-          {gateway.createAccount && <Pill label="Create account" selected={form === 'create'} disabled={busy} onPress={() => changeForm('create')} />}
+          <Pill label="Create account" selected={form === 'create'} disabled={busy} onPress={() => changeForm('create')} />
         </View>
       )}
       <Card>
-        {mode === 'local' ? <>
-          <SectionTitle>Development account</SectionTitle>
-          <Field label="Development token" editable={!busy} autoCapitalize="none" autoCorrect={false}
-            autoComplete="off" secureTextEntry value={credentials.token} maxLength={8192}
-            onChangeText={token => setCredentials(current => ({ ...current, token }))} />
-        </> : <>
-          {form === 'reset' && <Notice>Enter your email address to get a link to choose a new password.</Notice>}
-          <Field label="Email address" editable={!busy} autoCapitalize="none" autoCorrect={false}
-            autoComplete="email" keyboardType="email-address" value={credentials.email}
-            onChangeText={email => setCredentials(current => ({ ...current, email }))} />
-          {form !== 'reset' && <>
-            <Field label="Password" editable={!busy} autoCapitalize="none" autoCorrect={false}
-              autoComplete={form === 'create' ? 'new-password' : 'current-password'}
-              secureTextEntry={!showPassword} value={credentials.password}
-              onChangeText={password => setCredentials(current => ({ ...current, password }))} />
-            <View style={styles.choices}>
-              <Pill label={showPassword ? 'Hide password' : 'Show password'} disabled={busy} onPress={() => setShowPassword(value => !value)} />
-              {form === 'signin' && gateway.resetPassword && <Pill label="Forgot password?" disabled={busy} onPress={() => changeForm('reset')} />}
-            </View>
-          </>}
+        {form === 'reset' && <Notice>Enter your email address to get a link to choose a new password.</Notice>}
+        <Field label="Email address" editable={!busy} autoCapitalize="none" autoCorrect={false}
+          autoComplete="email" keyboardType="email-address" value={credentials.email}
+          onChangeText={email => setCredentials(current => ({ ...current, email }))} />
+        {form !== 'reset' && <>
+          <Field label="Password" editable={!busy} autoCapitalize="none" autoCorrect={false}
+            autoComplete={form === 'create' ? 'new-password' : 'current-password'}
+            secureTextEntry={!showPassword} value={credentials.password}
+            onChangeText={password => setCredentials(current => ({ ...current, password }))} />
+          <View style={styles.choices}>
+            <Pill label={showPassword ? 'Hide password' : 'Show password'} disabled={busy} onPress={() => setShowPassword(value => !value)} />
+            {form === 'signin' && <Pill label="Forgot password?" disabled={busy} onPress={() => changeForm('reset')} />}
+          </View>
         </>}
         {message && <Notice kind={message.kind}>{message.text}</Notice>}
         <Action title={busy ? 'Please wait…' : actions[form]} disabled={busy || !valid} onPress={() => { void submit(); }} />
+        {form !== 'reset' && gateway.signInGoogle && <Action title="Continue with Google" subtle disabled={busy}
+          onPress={() => { void submit(true); }} />}
         {form === 'reset' && <Action title="Back to sign in" subtle disabled={busy} onPress={() => changeForm('signin')} />}
       </Card>
     </Screen>

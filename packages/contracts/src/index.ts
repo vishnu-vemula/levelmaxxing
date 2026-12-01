@@ -174,5 +174,6 @@ export function parseSessionResponse(input: unknown): SessionResponse | undefine
 export * from './workspace.ts';
 export * from './account-export.ts';
 export * from './library.ts';
+export * from './food-catalog.ts';
 export * from './workspace-batch.ts';
 export * from './workspace-history.ts';

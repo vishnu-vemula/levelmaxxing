@@ -7,6 +7,7 @@ export * from './progress/api.ts';
 export * from './profile/onboarding.ts';
 export * from './training/model.ts';
 export * from './nutrition/model.ts';
+export * from './nutrition/catalog.ts';
 export * from './journal/model.ts';
 export * from './journal/guides.ts';
 export * from './today/calendar.ts';

@@ -9,8 +9,10 @@ import { go, link } from '../../app/navigation.ts';
 import { Button, Notice, Page, Panel, SubmitForm, text } from '../../shared/ui.tsx';
 import { useWorkspace } from '../workspace/index.tsx';
 import { createId, emptyNutrition, MacroFields, Macros, readMacroFields } from './common.tsx';
+import type { ApiRequester, FoodSeed } from '@levelmaxing/client-core';
+import { FoodCatalog } from './FoodCatalog.tsx';
 
-type Draft = { meal: MealName; original?: FoodLog; seed?: FoodLog; recipe?: Recipe; label?: boolean };
+type Draft = { meal: MealName; original?: FoodLog; seed?: FoodSeed; recipe?: Recipe; label?: boolean };
 type Transact = (update: (current: NutritionData) => NutritionData) => Promise<void>;
 
 function MealSelect({ meal }: { meal: MealName }) {
@@ -26,11 +28,11 @@ function CopyFood({ rows, day, meal, transact }: { rows: FoodLog[]; day: string;
   </SubmitForm></details>;
 }
 
-export function Diary({ day, recipeId }: { day: string | null; recipeId: string | null }) {
+export function Diary({ day, recipeId, request }: { day: string | null; recipeId: string | null; request: ApiRequester }) {
   const date = selectedDate(day);
-  return <DatedDiary key={date + (recipeId ?? "")} date={date} recipeId={recipeId} />;
+  return <DatedDiary key={date + (recipeId ?? "")} date={date} recipeId={recipeId} request={request} />;
 }
-function DatedDiary({ date, recipeId }: { date: string; recipeId: string | null }) {
+function DatedDiary({ date, recipeId, request }: { date: string; recipeId: string | null; request: ApiRequester }) {
   const section = useWorkspace('nutrition');
   const target = useWorkspace('profile').value?.calories;
   const data = section.value ?? emptyNutrition;
@@ -88,6 +90,7 @@ function DatedDiary({ date, recipeId }: { date: string; recipeId: string | null 
               <Panel title="Log food"><div className="stack"><Button onClick={() => setDraft({ meal: 'Breakfast' })}>Manual entry</Button>
                 <Button secondary onClick={() => setDraft({ meal: 'Breakfast', label: true })}>Enter a package label</Button></div></Panel>}
             <RecentFoods data={data} onChoose={seed => setDraft({ meal: seed.meal, seed })} />
+            <FoodCatalog request={request} choose={seed => setDraft({ meal: draft?.meal ?? 'Breakfast', seed })} />
             {data.recipes.length > 0 && <Panel title="Saved recipes"><SubmitForm label="Use recipe" onSave={fields => {
               const recipe = data.recipes.find(item => item.id === text(fields, 'recipe'));
               if (!recipe) throw new Error('This recipe is no longer available.');

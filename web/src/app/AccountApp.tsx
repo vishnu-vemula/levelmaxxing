@@ -134,7 +134,7 @@ function Shell({ account, signOut, vault }: { account: Account; signOut: () => P
   let content;
   switch (page) {
     case 'training': content = <Training view={params.get('view')} />; break;
-    case 'nutrition': content = <Diary day={params.get('date')} recipeId={params.get('recipe')} />; break;
+    case 'nutrition': content = <Diary day={params.get('date')} recipeId={params.get('recipe')} request={account.request} />; break;
     case 'progress': content = <Progress />; break;
     case 'library': content = <Library request={account.request} />; break;
     case 'check-in': content = <CheckIn day={params.get('date')} />; break;

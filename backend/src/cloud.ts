@@ -10,9 +10,11 @@ import type {HistoryStore} from './features/history/index.ts';
 import {createCursorCodec, type SyncStore} from './features/sync/index.ts';
 import {readWorkspaceBatchIndividually, workspaceCheckedUnavailable, workspaceOperationChanged, type WorkspaceStore} from './features/workspace/index.ts';
 import {contextChanged, cursorExpired, HttpProblem, readJsonBody, unavailable} from './platform/http.ts';
+import {createUsdaFoodSearch} from './platform/usda.ts';
 
 export type CloudConfig = {
   firebaseProjectId: string;
+  usdaApiKey?: string;
   supabaseUrl: string;
   publishableKey: string;
   cursorSecret: string;
@@ -41,7 +43,9 @@ export function readCloudConfig(read: ReadEnvironment, runtime: 'node' | 'edge')
 
   const publishableKeyName = runtime === 'node' ? 'SUPABASE_PUBLISHABLE_KEY' : 'LEVELMAXING_PUBLISHABLE_KEY';
   const allowedOrigin = read('LEVELMAXING_ALLOWED_ORIGIN');
+  const usdaApiKey = read('USDA_FDC_API_KEY');
   return {
+    ...(usdaApiKey ? {usdaApiKey} : {}),
     firebaseProjectId: required('FIREBASE_PROJECT_ID'),
     supabaseUrl: required('SUPABASE_URL'),
     publishableKey: read(publishableKeyName) ?? required('SUPABASE_ANON_KEY'),
@@ -216,6 +220,7 @@ export function createCloudApp(config: CloudConfig) {
     },
   };
   return createApp({
+    ...(config.usdaApiKey ? {foodCatalog: createUsdaFoodSearch(config.usdaApiKey, upstream)} : {}),
     verifyIdentity,
     syncStore,
     workspaceStore,

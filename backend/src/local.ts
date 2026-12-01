@@ -10,6 +10,7 @@ const operator = 'babf4584-b528-4080-8119-e9aea5cad647';
 const tokenPattern = /^[A-Za-z0-9._~+/-]{32,256}$/;
 
 type LocalOptions = {
+  foodCatalog?: AppDependencies['foodCatalog'];
   allowedOrigin?: string;
   log?: AppDependencies['log'];
 };
@@ -43,7 +44,7 @@ export function createLocalApp(config: LocalConfig) {
 
 export function createLocalFirebaseApp(config: LocalOptions & {firebaseProjectId: string; fetchKeys?: typeof fetch}) {
   const verify = createFirebaseTokenVerifier(config.firebaseProjectId, config.fetchKeys ?? fetch, {requireAuthenticatedRole: false});
-  return createMemoryApp(config, async (token, signal) => {
+  const app = createMemoryApp(config, async (token, signal) => {
     const verified = await verify(token, signal);
     if (!verified || (verified.provider !== 'password' && verified.provider !== 'google.com')) return;
     // Namespace the stable UUID to this local store and Firebase project.
@@ -54,11 +55,19 @@ export function createLocalFirebaseApp(config: LocalOptions & {firebaseProjectId
     const accountId = [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
     return {accountId, role: 'participant', assurance: verified.assurance, authenticatedAt: verified.authenticatedAt};
   });
+  return async (request: Request) => {
+    const response = await app(request);
+    if (request.method === 'GET' && new URL(request.url).pathname === '/healthz' && response.ok) {
+      response.headers.set('X-Levelmaxing-Firebase-Project', config.firebaseProjectId);
+    }
+    return response;
+  };
 }
 
 function createMemoryApp(config: LocalOptions, verifyIdentity: AppDependencies['verifyIdentity']) {
   const workspaceStore = createMemoryWorkspaceStore();
   return createApp({
+    ...(config.foodCatalog ? {foodCatalog: config.foodCatalog} : {}),
     verifyIdentity,
     syncStore: createMemorySyncStore(),
     workspaceStore,

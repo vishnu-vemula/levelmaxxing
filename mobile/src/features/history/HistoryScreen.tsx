@@ -42,7 +42,7 @@ function HistoryFlow({ kind }: { kind: WorkspaceHistoryKind }) {
   const { api: endpoint } = environment;
   const { accessToken, accountId } = session;
   const environmentMode = environment.mode;
-  const publishableKey = environment.mode === 'cloud' ? environment.publishableKey : undefined;
+  const publishableKey = environment.publishableKey;
   const api = useMemo(
     () => accessToken ? createHistoryApi(createApiRequester(endpoint, accessToken, publishableKey)) : null,
     [accessToken, endpoint, publishableKey],

@@ -4,6 +4,8 @@ import * as firebaseAuth from 'firebase/auth';
 import {
   createUserWithEmailAndPassword,
   EmailAuthProvider,
+  GoogleAuthProvider,
+  signInWithCredential,
   getAuth,
   initializeAuth,
   onIdTokenChanged,
@@ -14,7 +16,7 @@ import {
   type Persistence,
   type User,
 } from 'firebase/auth';
-import { isUuid, objectValue } from '@levelmaxing/contracts';
+import { clearGoogleSession, googlePicker } from '../../platform/google-signin.ts';
 import { createApiRequester } from '../../platform/api.ts';
 import { openCipher, type CipherDatabase } from '../../platform/sqlcipher.ts';
 import { resolveAccountSession } from './api.ts';
@@ -22,48 +24,17 @@ import { firebaseVaultScope, interruption, resolveFirebaseSession, type AuthStor
 
 export type { Session } from './firebase-session.ts';
 export class AccountSetupPending extends Error {}
-export type AuthEnvironment = { api: string } & (
-  | { mode: 'local' }
-  | { mode: 'cloud'; firebase: { apiKey: string; projectId: string; appId: string }; publishableKey: string }
-);
-
-function safeURL(raw: string | undefined): URL | null {
-  if (!raw) return null;
-  try {
-    const url = new URL(raw);
-    return url.username || url.password || url.search || url.hash ? null : url;
-  } catch {
-    return null;
-  }
-}
-
-export function readEnvironment(): AuthEnvironment | null {
-  const api = safeURL(process.env.APP_PUBLIC_API_URL);
-  const publishableKey = process.env.APP_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  if (!api) return null;
-  const base = api.href.endsWith('/') ? api.href : `${api.href}/`;
-  const loopback = ['localhost', '127.0.0.1', '[::1]', '10.0.2.2'].includes(api.hostname);
-  if (__DEV__ && process.env.APP_PUBLIC_ENABLE_LOCAL_AUTH === '1' && loopback &&
-      (api.protocol === 'http:' || api.protocol === 'https:')) {
-    return { api: base, mode: 'local' };
-  }
-  const apiKey = process.env.APP_PUBLIC_FIREBASE_API_KEY;
-  const projectId = process.env.APP_PUBLIC_FIREBASE_PROJECT_ID;
-  const appId = process.env.APP_PUBLIC_FIREBASE_APP_ID;
-  if (api.protocol === 'https:' && !loopback && publishableKey?.startsWith('sb_publishable_') &&
-    apiKey && /^[A-Za-z0-9_-]+$/.test(apiKey) && projectId && /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(projectId) &&
-    appId && /^1:\d+:(?:web|android|ios):[A-Za-z0-9]+$/.test(appId)) {
-    return { api: base, mode: 'cloud', firebase: { apiKey, projectId, appId }, publishableKey };
-  }
-  return null;
-}
+export type { AuthEnvironment } from './environment.ts';
+export { readEnvironment } from './environment.ts';
+import type { AuthEnvironment } from './environment.ts';
 
 export interface AuthGateway {
   load(): Promise<Session | null>;
-  signIn(fields: { email: string; password: string; token: string }): Promise<Session>;
-  confirmIdentity?(password: string): Promise<Session>;
-  createAccount?(fields: { email: string; password: string }): Promise<Session>;
-  resetPassword?(email: string): Promise<void>;
+  signIn(fields: { email: string; password: string }): Promise<Session>;
+  signInGoogle?: () => Promise<Session>;
+  confirmIdentity(password: string): Promise<Session>;
+  createAccount(fields: { email: string; password: string }): Promise<Session>;
+  resetPassword(email: string): Promise<void>;
   signOut(): Promise<void>;
   subscribe(callback: (session: Session | null) => void, unavailable: () => void): () => void;
   foreground(enabled: boolean): void;
@@ -116,35 +87,14 @@ function nativePersistence(storage: AuthStorage): Persistence {
   return native.getReactNativePersistence(storage);
 }
 
-export function createAuth(environment: AuthEnvironment): AuthGateway {
-  const scope = environment.mode === 'local'
-    ? `development|${environment.api}`
-    : firebaseVaultScope(environment.firebase.projectId, environment.firebase.appId, environment.api);
-  const storage = authStorage(scope);
-  if (environment.mode === 'local') {
-    return {
-      async load() {
-        const raw = await storage.getItem('local-session');
-        if (!raw) return null;
-        const value = objectValue(JSON.parse(raw));
-        return isUuid(value?.accountId) && typeof value.accessToken === 'string'
-          ? { accountId: value.accountId, accessToken: value.accessToken }
-          : null;
-      },
-      async signIn({ token }) {
-        const accessToken = token.trim();
-        if (accessToken.length < 16 || accessToken.length > 8192 || /\s/.test(accessToken)) throw new Error('Invalid token');
-        const { accountId } = await resolveAccountSession(createApiRequester(environment.api, accessToken));
-        const session = { accountId, accessToken };
-        await storage.setItem('local-session', JSON.stringify(session));
-        return session;
-      },
-      signOut: () => storage.removeItem('local-session'),
-      subscribe: () => () => undefined,
-      foreground: () => undefined,
-    };
-  }
+function missingGooglePicker(): never {
+  throw new Error('Google sign-in is unavailable on this build.');
+}
 
+export function createAuth(environment: AuthEnvironment): AuthGateway {
+  const scope = firebaseVaultScope(environment.firebase.projectId, environment.firebase.appId, environment.api);
+  const storage = authStorage(scope);
+  const picker = googlePicker(environment.googleClientId);
   const { api, firebase, publishableKey } = environment;
   const name = `levelmaxing-mobile:${scope}`;
   const existing = getApps().find(app => app.name === name);
@@ -178,6 +128,18 @@ export function createAuth(environment: AuthEnvironment): AuthGateway {
       verifiedAccount: async (token, signal) => (
         await resolveAccountSession(createApiRequester(api, token, publishableKey), signal)
       ).accountId,
+    }).then(async (session): Promise<Session | null> => {
+      if (!session) throw new AccountSetupPending('Firebase signed in, but the Levelmaxing account could not be opened.');
+      if (!session.accessToken) return session;
+      const providers = user.providerData.map(provider => provider.providerId);
+      let method: Session['method'] = 'password';
+      if (providers.includes(GoogleAuthProvider.PROVIDER_ID)) {
+        method = 'google';
+        if (providers.includes(EmailAuthProvider.PROVIDER_ID) &&
+          (await user.getIdTokenResult()).signInProvider === EmailAuthProvider.PROVIDER_ID) method = 'password';
+      }
+      if (controller.signal.aborted || user !== client.currentUser) throw interruption();
+      return { ...session, method };
     });
     const operation = { user, controller, task };
     flight = operation;
@@ -209,11 +171,21 @@ export function createAuth(environment: AuthEnvironment): AuthGateway {
       const { user } = await signInWithEmailAndPassword(client, email.trim(), password);
       return establish(user);
     },
+    ...(picker && { async signInGoogle() {
+      const credential = GoogleAuthProvider.credential(await picker());
+      const { user } = await signInWithCredential(client, credential);
+      return establish(user);
+    } }),
     async confirmIdentity(password) {
       const user = client.currentUser;
       const email = user?.email;
       if (!user || !email || signingOut || user !== establishedUser) throw new Error('Sign in before confirming your identity.');
-      await reauthenticateWithCredential(user, EmailAuthProvider.credential(email, password));
+      const provider = (await user.getIdTokenResult()).signInProvider;
+      const credential = provider === GoogleAuthProvider.PROVIDER_ID
+        ? GoogleAuthProvider.credential(await (picker ?? missingGooglePicker)())
+        : EmailAuthProvider.credential(email, password);
+      if (signingOut || client.currentUser !== user) throw interruption();
+      await reauthenticateWithCredential(user, credential);
       const accessToken = await user.getIdToken(true);
       if (signingOut || client.currentUser !== user || establishedUser !== user) throw interruption();
       const { accountId } = await resolveAccountSession(createApiRequester(api, accessToken, publishableKey));
@@ -239,6 +211,7 @@ export function createAuth(environment: AuthEnvironment): AuthGateway {
       try {
         await firebaseSignOut(client);
         establishedUser = null;
+        if (picker) await clearGoogleSession().catch(() => undefined);
       } finally {
         signingOut = false;
       }

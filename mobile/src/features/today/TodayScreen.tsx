@@ -80,7 +80,8 @@ export function TodayScreen() {
 
     <Card tone="accent">
       <SectionTitle>Food today</SectionTitle>
-      {nutrition.status === 'loading' ? <Notice>Opening your diary…</Notice> : <>
+      {nutrition.status === 'unavailable' || (!nutrition.value && nutrition.status === 'offline') ? <Notice>Food totals are unavailable.</Notice>
+        : nutrition.status === 'loading' || (!nutrition.value && nutrition.status === 'syncing') ? <Notice>Opening your diary…</Notice> : <>
         <Text style={[styles.calories, { color: colors.text }]}>
           {number.format(totals.calories)} <Text style={styles.unit}>kcal logged</Text>
         </Text>

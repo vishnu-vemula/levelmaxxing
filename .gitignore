@@ -20,6 +20,7 @@ DerivedData/
 *.xcuserstate
 xcuserdata/
 .env
+mobile/android/app/google-services.json
 .env.*
 !.env.example
 .DS_Store
